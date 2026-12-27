@@ -8,7 +8,9 @@ Tutto gira nel browser: il video non viene caricato da nessuna parte. La prima a
 
 ## Esercizi
 
-Squat (corpo libero o bilanciere), stacco, panca piana, military press, trazioni, piegamenti, curl, rematore. Di lato, tranne le trazioni: di fronte o di schiena.
+Squat (di lato o di fronte), stacco, panca piana, military press, trazioni, piegamenti, curl, rematore. Di lato, tranne le trazioni (di fronte o di schiena) e lo squat di fronte.
+
+**Squat di fronte.** Misura quanto ogni ginocchio rientra rispetto alla linea del proprio piede, lo spostamento del bacino, l'inclinazione laterale del busto e la discesa. Si basa sulle distanze e non sull'angolo di valgo, che da un video 2D è poco affidabile. Le soglie del ginocchio ricalcano il test di discesa dal gradino: oltre il secondo dito è un errore lieve, oltre il bordo interno del piede (circa 4 cm) è grave. Quelle di bacino e busto sono scelte pratiche. Rapporto ginocchia/piedi e profondità sono solo indicativi.
 
 ## Come vengono dati i voti
 
@@ -19,7 +21,7 @@ Squat (corpo libero o bilanciere), stacco, panca piana, military press, trazioni
 
 ## Limiti
 
-- Provata su un solo video reale, di squat. Gli altri esercizi sono stati provati solo su movimenti simulati.
+- Provata su video reali solo per lo squat di lato. Lo squat di fronte e gli altri esercizi sono stati provati solo su movimenti simulati.
 - Un telefono solo sbaglia di qualche grado. Va tenuto fermo a 3-4 metri, all'altezza del bacino.
 - L'inclinazione del telefono viene corretta dagli spigoli verticali della stanza (porte, muri). Se non ce ne sono, gli angoli sono letti come se fosse dritto.
 - I limiti sono pensati per chi è sano. Non è un parere medico.

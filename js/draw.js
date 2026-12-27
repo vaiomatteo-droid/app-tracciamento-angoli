@@ -1,5 +1,5 @@
 // Everything that is painted on the video: dimmed room, target outline, skeleton, numbered callouts, glass panel, closing card.
-import {clamp,it,median} from './mathx.js';
+import {clamp,it,median} from './mathx.js';import {judge} from './moves.js';
 export const W=1080,H=1920;
 const COL={ok:'#2ee699',off:'#ff9e29',bad:'#ff3d8c',inc:'#bdc9e0',shown:'#bdc9e0',na:'#7f8aa3',none:'#f5f7ff'},DN='#9985ff',UP='#6bd1ff',GR='#b3bfd6',INK='#0d0f17';
 const rgba=(h,a)=>`rgba(${parseInt(h.slice(1,3),16)},${parseInt(h.slice(3,5),16)},${parseInt(h.slice(5,7),16)},${a})`;
@@ -37,7 +37,7 @@ export class Painter{
     for(let i=0;i<N;i++){let j=0;reps.forEach((r,n)=>{if(i>=r.s0)j=n});const r=reps[j],o={j,c:{}};let lost=0;
       for(const c of checks){const d=r.j[c.k];if(d.st==='na'){o.c[c.k]={v:null,st:'na',why:d.why};continue}
         if(i>=c.at(r)&&i>=r.s0){o.c[c.k]={v:d.v,st:d.st,done:true};if(!c.shown){const w=c.half?2:4;lost+=d.st==='off'?w:d.st==='bad'?(c.bad<0?w:2*w):0}}
-        else{const v=c.live(m,i,r),good=v!=null&&(c.low?v<=c.good:v>=c.good);o.c[c.k]={v,st:c.shown?'shown':c.early&&good?'ok':null}}}
+        else{const v=c.live(m,i,r);o.c[c.k]={v,st:c.shown?'shown':c.early&&v!=null&&i>=r.s0?judge(c,v,c.unit==='cm'?2:5):null}}}
       o.score=r.max?Math.round(100*(1-lost/r.max)):100;this.st.push(o);cur=!i||this.st[i-1].j!==j?100:cur+(o.score-cur)*f;this.sc[i]=Math.abs(cur-o.score)<.5?o.score:cur}
     this.lo=Math.min(...m.s);this.hi=Math.max(...m.s);this.vm=Math.max(...Array.from(m.v,Math.abs))||1;
     this.pl=cv(W,H);this.sm=cv(46,82);this.gl=cv(24,136);if(rec.masks){this.mk=cv(rec.mw,rec.mh);this.mi=new ImageData(rec.mw,rec.mh)}
@@ -47,7 +47,7 @@ export class Painter{
   messages(){const {reps,checks,E}=this.A,out=[];reps.forEach((r,n)=>{
       const ev=[...new Set([r.b,...checks.filter(c=>r.j[c.k].v!=null).map(c=>Math.min(Math.max(c.at(r),r.b),this.A.m.N-1))])].sort((a,b)=>a-b);
       for(const e of ev){const known=checks.filter(c=>!c.shown&&r.j[c.k].v!=null&&c.at(r)<=e&&c.cue),rank=c=>({bad:4,off:3,inc:1}[r.j[c.k].st]||0)*(c.half?.5:1),b=known.sort((x,y)=>rank(y)-rank(x))[0];
-        const k=b&&rank(b)?[...b.cue(r.j[b.k].v,r.j[b.k].st),r.j[b.k].st]:known.length?['BUONA, COSÌ','Nessun errore finora in questa ripetizione','ok']:null;
+        const k=b&&rank(b)?[...b.cue(r.j[b.k].v,r.j[b.k].st,r.j[b.k].x),r.j[b.k].st]:known.length?['BUONA, COSÌ','Nessun errore finora in questa ripetizione','ok']:null;
         if(k&&(!out.length||out.at(-1).k[0]!==k[0]||out.at(-1).k[1]!==k[1]))out.push({at:e,k})}});
     const f=reps[0];out.unshift({at:-99,k:f.start==null?['PRIMA RIPETIZIONE','Inizio tagliato: quella fase non si misura','inc']:[E.name.toUpperCase(),'Guarda i numeri: si aggiornano mentre ti muovi','inc']});return out}
   scene(c,img){const {v,rec,R}=this;const s=this.sm.getContext('2d');s.imageSmoothingEnabled=true;s.drawImage(img,0,0,rec.W,rec.H,-6,-10,58,102);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
@@ -60,8 +60,8 @@ export class Painter{
     for(let k=0,q=3;k<b.length;k++,q+=4){const t=(a[k]+2*b[k]+d[k])/4;o[q]=t<70?0:t>190?255:(t-70)*2.125}
     this.mk.getContext('2d').putImageData(this.mi,0,0);const p=this.pl.getContext('2d');p.globalCompositeOperation='copy';p.imageSmoothingEnabled=true;p.imageSmoothingQuality='high';p.drawImage(this.mk,v.ox,v.oy,rec.W*v.s,rec.H*v.s);p.globalCompositeOperation='source-in';p.drawImage(img,v.ox,v.oy,rec.W*v.s,rec.H*v.s);
     c.save();c.beginPath();c.rect(0,0,W,R.vh);c.clip();c.drawImage(this.pl,0,0);c.restore()}
-  boneCol(a,b,s){const B=this.A.E.bones,k=B[`${a}-${b}`]||B[`${b}-${a}`];return {k,color:k&&s.c[k]?(s.c[k].st==='na'?COL.inc:col(s.c[k].st)):COL.none,strong:k&&s.c[k]&&!['shown','na'].includes(s.c[k].st)}}
-  glow(c,i,s){c.save();c.globalCompositeOperation='lighter';for(const O of this.A.E.front?[0,1]:[0])for(const [a,b] of SEG){const q=this.boneCol(a,b,s);if(!q.strong||q.color===COL.none)continue;const A=this.pt(a,i,O),B=this.pt(b,i,O);for(let w=104;w>14;w-=9)seg(c,A,B,rgba(q.color,.028+.0022*(104-w)/9),w)}c.restore()}
+  boneCol(a,b,s,O){const B=O&&this.A.E.bonesO||this.A.E.bones,k=B[`${a}-${b}`]||B[`${b}-${a}`];return {k,color:k&&s.c[k]?(s.c[k].st==='na'?COL.inc:col(s.c[k].st)):COL.none,strong:k&&s.c[k]&&!['shown','na'].includes(s.c[k].st)}}
+  glow(c,i,s){c.save();c.globalCompositeOperation='lighter';for(const O of this.A.E.front?[0,1]:[0])for(const [a,b] of SEG){const q=this.boneCol(a,b,s,O);if(!q.strong||q.color===COL.none||a==='he'||b==='he')continue;const A=this.pt(a,i,O),B=this.pt(b,i,O);for(let w=104;w>14;w-=9)seg(c,A,B,rgba(q.color,.028+.0022*(104-w)/9),w)}c.restore()}
   // the athlete's own outline, moved to the target depth
   outline(i){const {m,reps,E}=this.A,{rec}=this;if(!E.legs3d||!this.mk||m.cal.mode!=='stand')return null;const r=reps.reduce((a,r)=>Math.abs(r.b-i)<Math.abs(a.b-i)?r:a),e0=r.j.depth.v;if(e0==null)return null;
     const k=m.J.kn[i],h=m.J.hip[i],L=Math.hypot(h[0]-k[0],h[1]-k[1],h[2]-k[2]),e=m.elev(i),e2=e>=60?e:60*(e-e0)/(60-e0),hz=[h[0]-k[0],h[2]-k[2]],hn=Math.hypot(...hz)||1,er=e2/57.29578;
@@ -72,10 +72,12 @@ export class Painter{
     for(let y=0;y<mh;y++)for(let x=0;x<mw;x++){if(M[y*mw+x]<128)continue;let b=1e9,w=0;for(let n=0;n<9;n++){const c=cs[n],a=x-c.a[0],z=y-c.a[1],f=clamp((a*c.d[0]+z*c.d[1])/c.l,0,1),d=Math.hypot(a-f*c.d[0],z-f*c.d[1])/c.r;if(d<b){b=d;w=n}}
       if(w<6)put(x+dl[0],y+dl[1]);else if(w===6){const a=x-K[0],z=y-K[1];put(K[0]+zr*a-zi*z,K[1]+zi*a+zr*z)}else put(x,y)}
     const B=blur(blur(O,mw,mh,3),mw,mh,3),path=contour(B,mw,mh,.42);return {path:path.map(p=>this.to([(p[0]+.5)/sx,(p[1]+.5)/sy])),p2:this.to(p2),pk:this.to(pk)}}
+  mid2(k,n){const {m}=this.A,[a,b]=k==='shM'?[11,12]:[23,24];return this.to([(m.P[a][0][n]+m.P[b][0][n])/2,(m.P[a][1][n]+m.P[b][1][n])/2])}
   spot(c,i){const E=this.A.E,s=c.spot,P=j=>this.pt(j,i),d=this.A.m.dir,mid=(...a)=>a.reduce((t,p)=>[t[0]+p[0]/a.length,t[1]+p[1]/a.length],[0,0]);let a,v;
+    if(s==='hipM')return [this.mid2(s,i),[0,1],118];if(s==='shM')return [this.mid2(s,i),[0,-1],E.frontal?-86:98];if(c.side==='O')return [this.pt(s,i,1),[1,-.12],98];
     if(Array.isArray(s)){const [p,q]=s.map(P);a=[p[0]*.5+q[0]*.5,p[1]*.5+q[1]*.5];const n=Math.hypot(q[0]-p[0],q[1]-p[1])||1;v=[-(q[1]-p[1])/n,(q[0]-p[0])/n];const k=s.join('-'),Q=k==='sh-hip'?mid(P('wr'),P('kn')):k==='hip-kn'?mid(P('sh'),P('wr')):P('hip');if((a[0]-Q[0])*v[0]+(a[1]-Q[1])*v[1]<0)v=[-v[0],-v[1]];return [a,v,128]}
     a=P(s);const def={kn:[d,-.25],el:[-d,.2],he:[-d*.9,-.4],to:[d*.75,-.75],wr:[d*.9,-.3],hip:[-d,.1],sh:[-d*.75,-.65],ear:[-d*.85,-.5]}[s]||[d,0],nb={kn:['hip','an'],el:['sh','wr'],hip:['sh','kn']}[s];v=def;
-    if(E.front)v={sh:[-1,.5],el:[-1,.1],wr:[-1,-.2],hip:[-1,.1],ear:[-1,-.9]}[s]||v;
+    if(E.front)v={sh:[-1,.5],kn:[-1,-.12],el:[-1,.1],wr:[-1,-.2],hip:[-1,.1],ear:[-1,-.9]}[s]||v;
     else if(nb){const m=mid(...nb.map(P)),w=[a[0]-m[0],a[1]-m[1]],g=Math.hypot(...w),k=clamp((g-12)/40,0,1);v=[v[0]*(1-k)+w[0]/(g||1)*k,v[1]*(1-k)+w[1]/(g||1)*k]}
     const n=Math.hypot(...v)||1;return [a,[v[0]/n,v[1]/n],98]}
   body(c,i,s){const {m,E,checks,reps}=this.A,R=this.R,near=reps.reduce((a,r)=>Math.abs(r.b-i)<Math.abs(a.b-i)?r:a),sec=(i-near.b)/m.fps,al=clamp((.6-Math.abs(sec))/.2,0,1),main=checks.find(q=>q.k===E.main),ms=s.c[E.main],o=this.outline(i);
@@ -83,19 +85,23 @@ export class Painter{
     if(o&&o.path.length>20){c.beginPath();o.path.forEach((p,n)=>n?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();c.fillStyle=`rgba(255,255,255,${.05+.05*al})`;c.fill();c.strokeStyle=`rgba(255,255,255,${.4+.42*al})`;c.lineWidth=3.5;c.stroke()}
     if(m.cal.mode==='stand'&&(this.A.ex==='deadlift'||this.A.ex==='press'||this.A.o.bar)){const x=m.mid(i),z=m.cal.zm[i],a=this.to(m.project([x,0,z],i)),b=this.to(m.project([x,2.15,z],i));c.setLineDash([3,15]);seg(c,a,b,'rgba(255,255,255,.75)',5);c.setLineDash([])}
     if(this.A.ex==='pushup'){c.setLineDash([14,12]);seg(c,this.pt('sh',i),this.pt('an',i),'rgba(255,255,255,.7)',4);c.setLineDash([])}
-    const tj=E.trail,tr=n=>tj==='shM'?this.to([(m.P[11][0][n]+m.P[12][0][n])/2,(m.P[11][1][n]+m.P[12][1][n])/2]):this.pt(tj,n),len=Math.round(.7*m.fps);for(let n=Math.max(1,i-len);n<=i;n++)seg(c,tr(n-1),tr(n),rgba(m.v[n]<0?DN:UP,.75*(1-(i-n)/len)**1.4),8);
+    const tj=E.trail,tr=n=>tj==='shM'||tj==='hipM'?this.mid2(tj,n):this.pt(tj,n),len=Math.round(.7*m.fps);for(let n=Math.max(1,i-len);n<=i;n++)seg(c,tr(n-1),tr(n),rgba(m.v[n]<0?DN:UP,.75*(1-(i-n)/len)**1.4),8);
     if(o&&al>0&&ms.v>.5){const h=this.pt('hip',i),d=[o.p2[0]-o.pk[0],o.p2[1]-o.pk[1]],n=Math.hypot(...d)||1;c.globalAlpha=al;c.beginPath();c.moveTo(...o.pk);c.lineTo(...h);c.lineTo(...o.p2);c.closePath();c.fillStyle=rgba(col(ms.st),.38);c.fill();c.setLineDash([14,10]);seg(c,[o.pk[0]-d[0]/n*60,o.pk[1]-d[1]/n*60],[o.p2[0]+d[0]/n*70,o.p2[1]+d[1]/n*70],'#fff',4);c.setLineDash([]);c.beginPath();c.arc(o.p2[0],o.p2[1],19,0,7);c.strokeStyle='#fff';c.lineWidth=5;c.stroke();c.globalAlpha=1}
+    // seen from the front: where each knee should be, over the line of its foot, and the middle of the feet
+    if(E.frontal&&m.F3){const g=.35+.6*al,mx=(m.F3.R[i].a[0]+m.F3.L[i].a[0])/2,a=this.to(m.project([mx,0,m.cal.zm[i]],i)),h=this.mid2('hipM',i);c.setLineDash([3,15]);seg(c,a,[a[0]+(this.to(m.project([mx,1,m.cal.zm[i]],i))[0]-a[0])*.9,h[1]+30],`rgba(255,255,255,${g})`,5);c.setLineDash([]);
+      for(const [z,O] of [['R',0],['L',1]]){const q=m.F3[z][i],st=s.c['knee'+z],f=this.to(m.project([q.line,0,q.z],i)),k=this.to(m.project([q.line,q.k[1],q.z],i)),kn=this.pt('kn',i,O),an=this.pt('an',i,O);if(al>0&&st?.v>1){c.globalAlpha=al;c.beginPath();c.moveTo(...an);c.lineTo(...kn);c.lineTo(...k);c.closePath();c.fillStyle=rgba(col(st.st),.4);c.fill();c.globalAlpha=1}
+        c.setLineDash([14,10]);seg(c,f,[k[0],k[1]-46],`rgba(255,255,255,${g})`,4);c.setLineDash([]);if(al>0){c.globalAlpha=al;c.beginPath();c.arc(k[0],k[1],19,0,7);c.strokeStyle='#fff';c.lineWidth=5;c.stroke();c.globalAlpha=1}}}
     // target forearm, for the lifts judged on the elbow
     if(main.spot==='el'&&al>0)for(const O of E.front?[0,1]:[0]){const S=this.pt('sh',i,O),L=this.pt('el',i,O),w=this.pt('wr',i,O),l=Math.hypot(w[0]-L[0],w[1]-L[1]),a0=Math.atan2(S[1]-L[1],S[0]-L[0]),a1=Math.atan2(w[1]-L[1],w[0]-L[0]);let d=a1-a0;d=Math.atan2(Math.sin(d),Math.cos(d));const t=a0+Math.sign(d||1)*main.good/57.29578;if(main.low?ms.v>main.good:ms.v<main.good){c.globalAlpha=al;c.beginPath();c.moveTo(...L);c.arc(L[0],L[1],l*.62,a1,t,Math.sign(d)*(Math.abs(d)-main.good/57.29578)>0);c.closePath();c.fillStyle=rgba(col(ms.st),.35);c.fill();c.setLineDash([14,10]);seg(c,L,[L[0]+l*Math.cos(t),L[1]+l*Math.sin(t)],'#fff',5);c.setLineDash([]);c.globalAlpha=1}}
-    const sides=E.front?[0,1]:[0];for(const O of sides)for(const [a,b] of SEG)seg(c,this.pt(a,i,O),this.pt(b,i,O),'rgba(8,10,18,.55)',this.boneCol(a,b,s).strong?18:14);
+    const sides=E.front?[0,1]:[0];for(const O of sides)for(const [a,b] of SEG)seg(c,this.pt(a,i,O),this.pt(b,i,O),'rgba(8,10,18,.55)',this.boneCol(a,b,s,O).strong?18:14);
     if(E.front){seg(c,this.pt('sh',i,0),this.pt('sh',i,1),COL.none,7);seg(c,this.pt('hip',i,0),this.pt('hip',i,1),COL.none,7)}
-    for(const O of sides)for(const [a,b] of SEG){const q=this.boneCol(a,b,s);seg(c,this.pt(a,i,O),this.pt(b,i,O),q.color,q.strong?11.5:7)}
+    for(const O of sides)for(const [a,b] of SEG){const q=this.boneCol(a,b,s,O);seg(c,this.pt(a,i,O),this.pt(b,i,O),q.color,q.strong?11.5:7)}
     for(const O of sides){for(const j of ['ear','ix','he','to']){const p=this.pt(j,i,O);dot(c,...p,9,'rgba(8,10,18,.7)');dot(c,...p,6,'#fff')}for(const j of ['sh','el','wr','hip','kn','an']){const p=this.pt(j,i,O);dot(c,...p,16,'rgba(8,10,18,.8)');dot(c,...p,12,'#fff');dot(c,...p,5,INK)}}
     // callouts
     const L=[];checks.forEach((k,n)=>{if(!k.spot)return;const [a,v,d]=this.spot(k,i),want=[a[0]+v[0]*d,a[1]+v[1]*d];let p=this.pos[k.k];if(!p||Math.hypot(p[0]-want[0],p[1]-want[1])>420)p=want;else{const f=1-(1-.22)**this.k60;p=[p[0]+(want[0]-p[0])*f,p[1]+(want[1]-p[1])*f]}L.push({k,n:n+1,a,p})});
     for(let t=0;t<8;t++)for(const a of L){for(const b of L){if(a===b)continue;const x=a.p[0]-b.p[0],y=a.p[1]-b.p[1],d=Math.hypot(x,y)||1;if(d<62){const f=(62-d)/2/d;a.p[0]+=x*f;a.p[1]+=y*f;b.p[0]-=x*f;b.p[1]-=y*f}}a.p[0]=clamp(a.p[0],34,R.vw-(this.side?42:34));a.p[1]=clamp(a.p[1],230,R.vh-40)}
-    for(const q of L){this.pos[q.k.k]=q.p;const st=s.c[q.k.k],k=col(st.st);seg(c,q.a,q.p,k,3);if(q.k===main&&al>0&&st.v!=null&&main.pill)continue;icon(c,q.k.k,q.n,q.p[0],q.p[1],22,k)}
-    const g=L.find(q=>q.k===main);if(g&&al>0&&ms.v!=null&&main.pill){const a=`${it(ms.v)}°`,b=main.pill(ms.v,!!ms.done),w1=wid(c,a,62,800),w2=wid(c,b,38,600),w=w1+w2+112,x=clamp(g.p[0]-w*.62,Math.min(this.minX||18,R.vw-w-22),R.vw-w-22),y=clamp(g.p[1],250,R.vh-60),k=col(ms.st);c.globalAlpha=al;rr(c,x,y-40,w,80,40);c.fillStyle='rgba(10,13,23,.88)';c.fill();c.strokeStyle=k;c.lineWidth=2.5;c.stroke();T(c,a,x+76,y+21,62,k,800);T(c,b,x+88+w1,y+13,38);icon(c,main.k,g.n,x+38,y,22,k);c.globalAlpha=1}}
+    for(const q of L){this.pos[q.k.k]=q.p;const st=s.c[q.k.k],k=col(st.st);if(!(E.frontal&&q.k===main&&al>0))seg(c,q.a,q.p,k,3);if(q.k===main&&al>0&&st.v!=null&&main.pill)continue;icon(c,q.k.k,q.n,q.p[0],q.p[1],22,k)}
+    const g=L.find(q=>q.k===main);if(g&&al>0&&ms.v!=null&&main.pill){const a=main.fmt(ms.v),b=main.pill(ms.v,!!ms.done),w1=wid(c,a,62,800),w2=b?wid(c,b,38,600)+12:0,w=w1+w2+100,F=E.frontal,x=clamp(F?g.a[0]+(main.side==='O'?20:-w-20):g.p[0]-w*.62,Math.min(this.minX||18,R.vw-w-22),R.vw-w-22),y=clamp(F?g.a[1]-105:g.p[1],250,R.vh-60),k=col(ms.st);c.globalAlpha=al;rr(c,x,y-40,w,80,40);c.fillStyle='rgba(10,13,23,.88)';c.fill();c.strokeStyle=k;c.lineWidth=2.5;c.stroke();T(c,a,x+76,y+21,62,k,800);T(c,b,x+88+w1,y+13,38);icon(c,main.k,g.n,x+38,y,22,k);c.globalAlpha=1}}
   banner(c,i){const x=22,w=this.side?692:1036,q=[...this.msgs].reverse().find(m=>i>=m.at),e=ease((i-q.at)/this.A.m.fps/.23),[a,b,st]=q.k,k=col(st);rr(c,x,30,w,150,28);c.fillStyle='rgba(13,15,26,.8)';c.fill();c.strokeStyle='rgba(255,255,255,.2)';c.lineWidth=2;c.stroke();rr(c,x+20,54,12,102,6);c.fillStyle=k;c.fill();T(c,a,x+54+(1-e)*50,106,fit(c,a,w-80,64,800),k,800,'left',e);T(c,b,x+54+(1-e)*80,154,fit(c,b,w-80,37,600),'#fff',600,'left',e)}
   glass(c){const {x,y,w,h}=this.card,g=this.gl.getContext('2d');g.imageSmoothingEnabled=true;g.drawImage(c.canvas,x,y,w,h,0,0,24,136);c.save();rr(c,x,y,w,h,34);c.clip();c.imageSmoothingQuality='high';c.drawImage(this.gl,0,0,24,136,x-12,y-12,w+24,h+24);c.fillStyle='rgba(24,30,46,.78)';c.fillRect(x,y,w,h);c.restore();rr(c,x+1,y+1,w-2,h-2,33);c.strokeStyle='rgba(255,255,255,.22)';c.lineWidth=2;c.stroke()}
   panel(c,i,s){const {m,E,reps,checks}=this.A,C=this.card,side=this.side,j=s.j,r=reps[j],x=C.x+(side?22:34),w=side?C.w-44:462,xr=x+w,N=m.N,Y=C.y-14;
@@ -105,7 +111,7 @@ export class Painter{
     const max=side?5:7,n0=clamp(j-Math.floor(max/2),0,Math.max(0,reps.length-max)),show=reps.slice(n0,n0+max),cn=Math.max(show.length,4),cw=(w-5*(cn-1))/cn;
     show.forEach((q,n)=>{const X=x+n*(cw+5),done=i>=q.e0-Math.round(.1*m.fps),cur=n+n0===j;rr(c,X,Y+416,cw,112,12);c.fillStyle=`rgba(255,255,255,${cur?.17:.07})`;c.fill();if(cur){c.strokeStyle='rgba(255,255,255,.85)';c.lineWidth=2.5;c.stroke()}T(c,String(q.n),X+cw/2,Y+444,25,GR,600,'center');T(c,done&&q.score!=null?String(q.score):'–',X+cw/2,Y+488,38,done?scol(q.score):'#8c97b0',800,'center');
       const ks=checks.filter(k=>!k.shown),d=Math.min(9,(cw-10)/ks.length-3),W_=ks.length*(d+3)-3;ks.forEach((k,u)=>{const st=q.j[k.k].st;c.fillStyle=done&&st!=='na'?col(st):'rgba(255,255,255,.2)';c.fillRect(X+cw/2-W_/2+u*(d+3),Y+503,d,9)})});
-    T(c,{hip:'ALTEZZA SPALLE',sh:'ALTEZZA SPALLE',shM:'ALTEZZA SPALLE',wr:'ALTEZZA PESO'}[E.trail],x,Y+572,27,GR,600);const off=m.cal.mode==='stand'?0:this.lo;T(c,`${it((m.s[i]-off)*100)} cm`,xr,Y+574,36,'#fff',800,'right');
+    T(c,{hip:'ALTEZZA SPALLE',hipM:'ALTEZZA SPALLE',sh:'ALTEZZA SPALLE',shM:'ALTEZZA SPALLE',wr:'ALTEZZA PESO'}[E.trail],x,Y+572,27,GR,600);const off=m.cal.mode==='stand'?0:this.lo;T(c,`${it((m.s[i]-off)*100)} cm`,xr,Y+574,36,'#fff',800,'right');
     const y0=Y+594,hh=138,nb=y0+hh+62,vh=52,fx=n=>x+w*n/(N-1),fy=n=>y0+hh*(1-(m.s[n]-this.lo)/((this.hi-this.lo)||1)),st=Math.max(1,Math.floor(N/220));reps.forEach((q,n)=>{rr(c,fx(q.s0),y0-8,fx(q.e0)-fx(q.s0),hh+72,6);c.fillStyle=`rgba(255,255,255,${n===j?.12:.05})`;c.fill()});
     const line=e=>{c.beginPath();for(let n=0;n<e;n+=st)n?c.lineTo(fx(n),fy(n)):c.moveTo(fx(0),fy(0));c.lineTo(fx(e),fy(e))};c.lineJoin='round';line(N-1);c.strokeStyle='rgba(255,255,255,.28)';c.lineWidth=3;c.stroke();line(i);c.strokeStyle='#fff';c.lineWidth=5;c.stroke();c.lineTo(fx(i),y0+hh);c.lineTo(x,y0+hh);c.closePath();c.fillStyle='rgba(255,255,255,.13)';c.fill();
     const bw=w*st/(N-1)+.6;for(let n=0;n<=i;n+=st){const a=vh*Math.abs(m.v[n])/this.vm;c.fillStyle=m.v[n]<0?DN:UP;c.fillRect(fx(n),nb-a,bw,a)}seg(c,[fx(i),y0-8],[fx(i),nb],'rgba(255,255,255,.9)',2.5);dot(c,fx(i),fy(i),10,INK);dot(c,fx(i),fy(i),7,'#fff');

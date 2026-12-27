@@ -44,6 +44,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;backgroun
 <p id="how"></p>
 <div class="row">
 <div class="field"><label for="height">Altezza, cm</label><span class="num"><button type="button" id="hminus" aria-label="Un centimetro in meno">−</button><input id="height" type="number" inputmode="numeric" min="120" max="230" placeholder="cm"><button type="button" id="hplus" aria-label="Un centimetro in più">+</button></span></div>
+<div class="seg" id="viewseg" role="group" aria-label="Inquadratura"><button type="button" data-v="side">Di lato</button><button type="button" data-v="front">Di fronte</button></div>
 <div class="seg" id="barseg" role="group" aria-label="Carico"><button type="button" data-v="0">Corpo libero</button><button type="button" data-v="1">Bilanciere</button></div>
 <div class="field"><span id="ql">Analisi</span><div class="seg" id="qseg" role="group" aria-labelledby="ql"><button type="button" data-v="heavy">Precisa</button><button type="button" data-v="full">Veloce</button></div></div>
 </div>
@@ -66,7 +67,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;backgroun
 <section id="trust" class="wrap"><h2>Quanto fidarti</h2><ul>
 <li>Un telefono solo sbaglia di qualche grado. Se superi un limite di meno di 5°, 2 cm o 2 fotogrammi, il controllo risulta “incerto” e non toglie punti.</li>
 <li>Il confronto tra le tue ripetizioni è più affidabile del singolo numero.</li>
-<li>Lo squat è stato provato su un video vero. Gli altri sette esercizi, per ora, solo su movimenti simulati: controlla che scheletro e numeri abbiano senso.</li>
+<li>Lo squat di lato è stato provato su video veri. Lo squat di fronte e gli altri sette esercizi, per ora, solo su movimenti simulati: controlla che scheletro e numeri abbiano senso.</li>
 <li>I limiti sono pensati per chi è sano. Non è un parere medico: se senti dolore, fermati.</li>
 </ul></section>
 <section id="storico" class="wrap" hidden></section>

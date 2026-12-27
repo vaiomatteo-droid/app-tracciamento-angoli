@@ -3,8 +3,9 @@ import {DEG,clamp,median,quant,mean,dot,norm,unit,cross,angle,gauss,savgol,it} f
 const R={sh:12,el:14,wr:16,ix:20,hip:24,kn:26,an:28,he:30,to:32,ear:8,eye:5};
 const L=Object.fromEntries(Object.entries(R).map(([k,v])=>[k,k==='eye'?2:v-1]));
 export const SIDES={R,L};
+export const judge=(c,q,mg)=>{const g=c.low?1:-1,e=1e-6;return g*q<=g*c.good+e?'ok':g*q<=g*c.good+mg+e?'inc':g*q>g*c.bad+mg+e?'bad':'off'};
 const deg=v=>it(v)+'°',cm=v=>it(v,v>=9.95?0:1)+' cm',sec=v=>it(v,2)+' s';
-const FMT={deg,cm,s:sec};
+const FMT={deg,cm,s:sec,x:v=>it(v,2)};
 // One check: good / bad limits as in the rubric. low=true means "or less". half: worth half. shown: never scored.
 const C=(k,name,unit,good,bad,low,o)=>({k,name,unit,good,bad,low,fmt:FMT[unit],...o});
 const lower=(good,bad,ideal,o={})=>C('lower','Discesa','s',good,bad,false,{half:true,ideal,range:[0,ideal*1.4],goal:`minimo ${it(good,good%1?1:0)} s, ideale ${it(ideal,ideal%1?1:0)}`,
@@ -16,6 +17,8 @@ const near=(m,i,s=.15)=>[Math.max(0,i-Math.round(s*m.fps)),Math.min(m.N-1,i+Math
 const mx=(f,a,b)=>{let v=-Infinity;for(let i=a;i<=b;i++)v=Math.max(v,f(i));return v},mn=(f,a,b)=>-mx(i=>-f(i),a,b);
 const ends=(m,r,f)=>{const o=[];if(r.start!=null)o.push(mx(f,...near(m,r.start,.3)));if(r.end!=null)o.push(mx(f,...near(m,r.end,.3)));return o.length?Math.min(...o):null};
 const S0=r=>r.start??r.s0;
+// the value reached for at least a seventh of the working part of the rep: one noisy frame doesn't count
+const top=(f,[a,b])=>{const v=[];for(let i=a;i<=b;i++)v.push(f(i));return quant(v,.85)},argtop=(f,[a,b])=>{const t=top(f,[a,b]);let k=a,d=1e9;for(let i=a;i<=b;i++){const e=Math.abs(f(i)-t);if(e<d){d=e;k=i}}return k};
 const straight=(name,j,good,bad,goal,cue,fix,o={})=>C('lock',name,'deg',good,bad,false,{range:[60,180],goal,value:(m,r)=>ends(m,r,m[j]),live:(m,i)=>m[j](i),at:r=>r.end??r.e0,cue,fix,...o});
 
 export const EX={
@@ -34,7 +37,21 @@ squat:{name:'Squat',sub:'di lato',up:false,stand:true,trail:'hip',sig:'shY',legs
      cue:v=>['BILANCIERE SU METÀ PIEDE',`Si sposta di ${it(v)} cm, massimo 8`],fix:v=>['Tieni il bilanciere sopra metà piede',`Si sposta di ${it(v)} cm, il massimo è 8`]})]:[]),
    ...(o.fast?[]:[C('heel','Talloni','cm',1.5,3,true,{shown:true,range:[0,4],goal:'indicativo, non dà voto',spot:'he',need:['he','to'],value:(m,r)=>Math.max(0,mx(m.heel,r.s0,r.e0)),live:(m,i)=>Math.max(0,m.heel(i)),at:r=>r.end??r.e0})]),
    lower(1,.6,1.5)],
-  note:'Di lato il ginocchio che cede verso l’interno non si vede: per controllarlo serve un video di fronte.'},
+  note:'Di lato il ginocchio che cede verso l’interno non si vede: per controllarlo registra la serie anche di fronte.'},
+// Seen from the front. Knee limits follow the step-down test: inside the second toe is one fault, inside the inner edge of the foot (about 4 cm) is two.
+squatF:{name:'Squat di fronte',short:'Squat',sub:'di fronte',up:false,stand:true,front:true,frontal:true,trail:'hipM',sig:'shY',main:'kneeR',min:.18,how:'Di fronte, telefono fermo a 3-4 metri, all’altezza del bacino, piedi sempre visibili.',phases:['GIÙ','SU','IN PIEDI'],
+  bones:{'hip-kn':'kneeR','kn-an':'kneeR','an-he':'kneeR','he-to':'kneeR','sh-hip':'side'},bonesO:{'hip-kn':'kneeL','kn-an':'kneeL','an-he':'kneeL','he-to':'kneeL','sh-hip':'side'},
+  checks:o=>[
+   ...[['R','S','destro','dx'],['L','O','sinistro','sx']].map(([z,side,nm,ab])=>C('knee'+z,'Ginocchio '+ab,'cm',1,4,true,{range:[0,8],goal:'in linea col piede, entro 1 cm',spot:'kn',side,need:['hip','kn','an','to'],value:(m,r)=>Math.max(0,top(m.kneeIn[z],m.act(r))),live:(m,i)=>Math.max(0,m.kneeIn[z](i)),at:r=>r.b,early:true,peak:(m,r)=>argtop(m.kneeIn[z],m.act(r)),pill:()=>'',
+     cue:v=>[`GINOCCHIO ${nm.toUpperCase()} IN FUORI`,`Rientra di ${it(v,1)} cm rispetto al piede`],fix:v=>[`Spingi in fuori il ginocchio ${nm}`,`Rientra di ${it(v,1)} cm rispetto alla linea del piede`]})),
+   C('shift','Bacino','cm',3,6,true,{range:[0,10],goal:'si sposta al massimo 3 cm',spot:'hipM',need:['hip','an'],value:(m,r)=>top(i=>Math.abs(m.shift(i)-m.shift(S0(r))),m.act(r)),live:(m,i,r)=>Math.abs(m.shift(i)-m.shift(S0(r))),at:r=>r.b,early:true,peak:(m,r)=>argtop(i=>Math.abs(m.shift(i)-m.shift(S0(r))),m.act(r)),dir:(m,r)=>{const i=argtop(k=>Math.abs(m.shift(k)-m.shift(S0(r))),m.act(r));return m.shift(i)>m.shift(S0(r))?'destra':'sinistra'},
+     cue:(v,u,d)=>['BACINO AL CENTRO',`Si sposta di ${it(v,1)} cm verso ${d}, massimo 3`],fix:(v,d)=>['Tieni il bacino al centro',`Si sposta di ${it(v,1)} cm verso ${d}, il massimo è 3`]}),
+   C('side','Busto','deg',5,10,true,{range:[0,16],goal:'inclinato di lato al massimo 5°',spot:'shM',need:['sh','hip'],value:(m,r)=>top(i=>Math.abs(m.side(i)),m.act(r)),live:(m,i)=>Math.abs(m.side(i)),at:r=>r.b,early:true,dir:(m,r)=>m.side(argtop(k=>Math.abs(m.side(k)),m.act(r)))>0?'destra':'sinistra',
+     cue:(v,u,d)=>['BUSTO DRITTO',`Pende di ${it(v)}° verso ${d}, massimo 5°`],fix:(v,d)=>['Tieni il busto dritto',`Pende di ${it(v)}° verso ${d}, il massimo è 5°`]}),
+   C('ratio','Ginocchia/piedi','x',1,.8,false,{shown:true,range:[.5,1.6],goal:'indicativo: sotto 1 cedono',spot:null,need:['kn','an'],value:(m,r)=>mn(m.ratio,...near(m,r.b)),live:(m,i)=>m.ratio(i),at:r=>r.b}),
+   C('depth','Profondità','deg',0,10,true,{shown:true,range:[60,0],goal:'indicativa, si misura di lato',spot:null,need:['hip','kn','an'],value:(m,r)=>Math.max(0,mn(m.elevF,...near(m,r.b))),live:(m,i)=>Math.max(0,m.elevF(i)),at:r=>r.b}),
+   lower(1,.6,1.5)],
+  note:'Di fronte la profondità è solo indicativa: per misurarla registra la serie anche di lato.'},
 deadlift:{name:'Stacco',sub:'di lato',up:true,stand:true,trail:'wr',sig:'wrY',main:'lock',min:.18,how:'Di lato, telefono fermo a 3-4 metri, all’altezza del bacino.',phases:['SU','GIÙ','A TERRA'],
   bones:{'sh-hip':'back','hip-kn':'lock','kn-an':'lock','sh-el':'close','el-wr':'close'},
   checks:()=>[
@@ -104,7 +121,7 @@ export function analyze(raw){
   const {T,W,H:VH,ex}=raw,N=T.length,E=EX[ex],o={height:raw.height,bar:!!raw.bar,fast:!!raw.fast},dts=[];for(let i=1;i<N;i++)dts.push(T[i]-T[i-1]);
   const dt=median(dts),fps=1/dt,H=raw.height/100,F=.78125*Math.max(W,VH),cx=W/2,cy=VH/2,win=(Math.round(.2*fps)|1),P=[],V=[];
   for(let k=0;k<33;k++){const x=new Float64Array(N),y=new Float64Array(N),v=new Float64Array(N);for(let i=0;i<N;i++){x[i]=raw.pts[i*99+k*3];y[i]=raw.pts[i*99+k*3+1];v[i]=raw.pts[i*99+k*3+2]}P.push([savgol(x,win),savgol(y,win)]);V.push(gauss(v,3))}
-  const vis=(k)=>mean(Array.from(V[k])),sum=s=>[s.sh,s.el,s.wr,s.hip,s.kn,s.an].reduce((a,k)=>a+vis(k),0),S=sum(R)>=sum(L)?R:L,O=S===R?L:R;
+  const vis=(k)=>mean(Array.from(V[k])),sum=s=>[s.sh,s.el,s.wr,s.hip,s.kn,s.an].reduce((a,k)=>a+vis(k),0),S=E.frontal||sum(R)>=sum(L)?R:L,O=S===R?L:R;
   // gravity and axes for every frame
   const tilt=raw.tilt?.at,D=[],RT=[],FW=[];let gA=new Float64Array(N),gB=new Float64Array(N);if(tilt)for(let i=0;i<N;i++){gA[i]=tilt[i].A;gB[i]=tilt[i].B}
   if(tilt&&raw.tilt.used>2){gA=gauss(gA,.3*fps);gB=gauss(gB,.3*fps)}
@@ -120,9 +137,12 @@ export function analyze(raw){
         let h=1.3;for(let n=0;n<4;n++){const zm=isNaN(zb)?za+.14/h:(za+zb)/2;h=.936*H/(1-dot(atZ(rayM(2,5,i),i,zm),D[i]))}hc.push(h);if(!isNaN(zb))gp.push((zb-za)*h)}
       const h=median(hc);if(h>.15&&h<2.4){const gap=gp.length>hc.length*.3?clamp(median(gp),.1,.7):.28,z=(k,x)=>gauss(Array.from({length:N},(_,i)=>floorZ(ray(k,i),i,h,x)),.25*fps),zn=z(S.to,.02),za=z(S.an,.08);
         if(zn.every(v=>v>.6&&v<14))cal={mode:'stand',hc:h,gap,zn,za,zm:zn.map(v=>v+gap/2),dist:median(Array.from(zn))}}}}
+  // seen from the front: both feet at the same distance, camera height from the eyes of the standing person
+  if(E.frontal&&cal){const ok=[];for(let i=0;i<N;i++)if([S.an,O.an,S.eye].every(k=>V[k][i]>.5)&&a2(S.hip,S.kn,S.an,i)>165&&a2(O.hip,O.kn,O.an,i)>165)ok.push([i,(P[S.an][1][i]+P[O.an][1][i])/2-(P[2][1][i]+P[5][1][i])/2]);ok.sort((a,b)=>b[1]-a[1]);const U=ok.slice(0,Math.max(3,Math.ceil(ok.length*.35))).map(o=>o[0]);
+    if(U.length>=3){const z1=(i,hc)=>(floorZ(ray(S.an,i),i,hc,.08)+floorZ(ray(O.an,i),i,hc,.08))/2,hc=median(U.map(i=>{let h=1.1;for(let n=0;n<6;n++)h=.936*H/(1-dot(atZ(rayM(2,5,i),i,z1(i,h)/h),D[i]));return h})),z=gauss(Array.from({length:N},(_,i)=>z1(i,hc)),.4*fps);if(hc>.15&&hc<2.4&&z.every(v=>v>.6&&v<14))cal={mode:'stand',hc,gap:0,zn:z,za:z,zm:z,dist:median(Array.from(z))};else cal=null}else cal=null}
   if(!cal){const len=[];for(let i=0;i<N;i++){const p=(E.front?[[12,11],[24,23],[26,25],[28,27]]:[[S.sh],[S.hip],[S.kn],[S.an]]).map(k=>k.length>1?rayM(k[0],k[1],i):ray(k[0],i)).map(r=>{const q=atZ(r,i,1);return [dot(q,RT[i]),-dot(q,D[i])]});len.push(p.slice(1).reduce((s,q,n)=>s+Math.hypot(q[0]-p[n][0],q[1]-p[n][1]),0))}
     const z=.779*H/quant(len,.9);cal={mode:'body',hc:0,gap:0,zn:new Float64Array(N).fill(z),za:new Float64Array(N).fill(z),zm:new Float64Array(N).fill(z),dist:z}}
-  const st=cal.mode==='stand',off={sh:st?-.17:0,el:st?-.19:0,wr:st?-.17:0,ix:st?-.17:0,hip:st?-.09:0,kn:st?-.1:0,ear:st?-.07:0};
+  const st=cal.mode==='stand',off=E.frontal?{}:{sh:st?-.17:0,el:st?-.19:0,wr:st?-.17:0,ix:st?-.17:0,hip:st?-.09:0,kn:st?-.1:0,ear:st?-.07:0};
   const Z=(j,i)=>j==='an'?cal.za[i]:j==='he'||j==='to'?cal.zn[i]:cal.zm[i]+(off[j]||0);
   const w3=(r,i,z)=>{const q=atZ(r,i,z);return [dot(q,RT[i]),cal.hc-dot(q,D[i]),dot(q,FW[i])]};
   const J={};for(const j of Object.keys(R))if(j!=='eye')J[j]=Array.from({length:N},(_,i)=>w3(ray(S[j],i),i,Z(j,i)));
@@ -135,6 +155,16 @@ export function analyze(raw){
     const K=[[],[],[]];for(let i=0;i<N;i++){const a=J.an[i],h=J.hip[i],m=mid(i),r=ray(S.kn,i);let best=Infinity,ks=m;for(let z=-.3;z<=.3;z+=.004){const k=w3(r,i,cal.za[i]+z),e=(d3(k,a)-SL)**2+(d3(k,h)-TL)**2;if(e<best){best=e;ks=k}}
       let b=clamp((180-angle(a,m,h)-25)/30,0,1);b=b*b*(3-2*b);const k=w3(r,i,(1-b)*m[2]+b*ks[2]);for(let c=0;c<3;c++)K[c].push(k[c])}
     J.kn=K[0].map((_,i)=>[K[0][i],K[1][i],K[2][i]]);cal.thigh=TL}
+  // --- both legs in 3D from the front: knees come towards the lens and hips go away from it, so each depth is solved from the segment lengths
+  const F3={R:[],L:[]};if(E.frontal){const back=median(Array.from({length:N},(_,i)=>P[S.hip][0][i]-P[O.hip][0][i]))>0?-1:1,d3=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]),I=J.shM.map((p,i)=>[p[1],i]).sort((a,b)=>b[0]-a[0]).slice(0,Math.max(3,Math.round(N*.06))).map(q=>q[1]);
+    for(const [z,Q] of [['R',S],['L',O]]){const A0=i=>w3(ray(Q.an,i),i,cal.zm[i]),SL=Math.max(.2*H,median(I.map(i=>d3(w3(ray(Q.kn,i),i,cal.zm[i]),A0(i))))),TL=Math.max(.2*H,median(I.map(i=>d3(w3(ray(Q.hip,i),i,cal.zm[i]),w3(ray(Q.kn,i),i,cal.zm[i]))))),kz=[],hz=[],near3=(r,i,c,l,from,to)=>{let b=1e9,o=from;for(let u=0;u<=60;u++){const q=from+(to-from)*u/60,e=Math.abs(d3(w3(r,i,q),c)-l);if(e<b-1e-4){b=e;o=q}}return o};
+      for(let i=0;i<N;i++){const a=A0(i);kz.push(near3(ray(Q.kn,i),i,a,SL,cal.zm[i],cal.zm[i]-back*.42)-cal.zm[i])}const ks=gauss(kz,.05*fps);for(let i=0;i<N;i++)hz.push(near3(ray(Q.hip,i),i,w3(ray(Q.kn,i),i,cal.zm[i]+ks[i]),TL,cal.zm[i]+ks[i],cal.zm[i]+ks[i]+back*.5)-cal.zm[i]);const hs=gauss(hz,.05*fps);
+      // line of the foot on the floor, from the frames where he stands still
+      const ft=median(I.map(i=>{const t=w3(ray(Q.to,i),i,cal.zm[i]-back*.17),h=w3(ray(Q.an,i),i,cal.zm[i]);return (t[0]-h[0])/.17})),w=z==='R'?-back:back;
+      for(let i=0;i<N;i++){const a=A0(i),k=w3(ray(Q.kn,i),i,cal.zm[i]+ks[i]),h=w3(ray(Q.hip,i),i,cal.zm[i]+hs[i]),f=clamp(Math.abs(ks[i]),0,.45),line=a[0]+ft*f;F3[z].push({a,k,h,line,z:cal.zm[i]+ks[i],into:w*(line-k[0])/Math.hypot(1,ft)*100})}}
+    // shoulders: a forward lean brings them towards the lens, and off-centre that would look like a sideways lean
+    const hm=i=>[0,1,2].map(c=>(F3.R[i].h[c]+F3.L[i].h[c])/2),TR=median(I.map(i=>d3(w3(rayM(11,12,i),i,cal.zm[i]),w3(rayM(23,24,i),i,cal.zm[i])))),sz=[];for(let i=0;i<N;i++){const h=hm(i),r=rayM(11,12,i);let b=1e9,o=h[2];for(let u=0;u<=60;u++){const q=h[2]-back*.45*u/60,e=Math.abs(d3(w3(r,i,q),h)-TR);if(e<b-1e-4){b=e;o=q}}sz.push(o)}
+    const zs=gauss(sz,.08*fps);F3.trunk=Array.from({length:N},(_,i)=>{const h=hm(i),s=w3(rayM(11,12,i),i,zs[i]);return Math.atan2(s[0]-h[0],Math.hypot(s[1]-h[1],s[2]-h[2]))*DEG});F3.w=-back}
   const sm=f=>{const a=gauss(Array.from({length:N},(_,i)=>f(i)),Math.max(.6,fps*.033));return i=>a[clamp(i,0,N-1)]},two=p=>[p[0],p[1]];
   const m={N,fps,dt,T,P,V,S,O,J,D,RT,FW,F,cx,cy,cal,dir,ex,E,o,W,H:VH,first:0,project:(p,i)=>{const q=[0,1,2].map(c=>p[0]*RT[i][c]+(cal.hc-p[1])*D[i][c]+p[2]*FW[i][c]);return [cx+F*q[0]/q[2],cy+F*q[1]/q[2]]},
     x:(j,i)=>J[j][clamp(i,0,N-1)][0],y:(j,i)=>J[j][clamp(i,0,N-1)][1],mid:i=>(J.he[clamp(i,0,N-1)][0]+J.to[clamp(i,0,N-1)][0])/2,
@@ -145,6 +175,10 @@ export function analyze(raw){
     body:sm(i=>angle(two(J.sh[i]),two(J.hip[i]),two(J.an[i]))),headA:sm(i=>angle(two(J.ear[i]),two(J.sh[i]),two(J.hip[i]))),
     sag:sm(i=>{const a=J.sh[i],b=J.an[i],h=J.hip[i],L_=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return Math.abs((b[0]-a[0])*(a[1]-h[1])-(a[0]-h[0])*(b[1]-a[1]))/L_*100}),
     hipX:sm(i=>J.hipM[i][0]),pullY:sm(i=>J.shM[i][1]-J.wrM[i][1]),shY:sm(i=>J.shM[i][1]),wrY:sm(i=>J.wr[i][1]),armY:sm(i=>J.wr[i][1]-J.sh[i][1])};
+  if(E.frontal){const avg=(k,i)=>(F3.R[i][k][0]+F3.L[i][k][0])/2,slow=f=>{const a=gauss(Array.from({length:N},(_,i)=>f(i)),.1*fps);return i=>a[clamp(i,0,N-1)]},flat=(k)=>slow(i=>F3.w*(avg('h',i)-avg('a',i))*100);m.F3=F3;m.kneeIn={R:slow(i=>F3.R[i].into),L:slow(i=>F3.L[i].into)};m.shift=flat();m.ratio=sm(i=>Math.abs(F3.R[i].k[0]-F3.L[i].k[0])/(Math.abs(F3.R[i].a[0]-F3.L[i].a[0])||1));
+    m.side=slow(i=>F3.w*F3.trunk[i]);m.elevF=sm(i=>['R','L'].reduce((t,z)=>{const {k,h}=F3[z][i];return t+Math.asin(clamp((h[1]-k[1])/Math.hypot(h[0]-k[0],h[1]-k[1],h[2]-k[2]),-1,1))*DEG/2},0))}
+  // the working part of a rep: from a quarter of the way down to a quarter of the way up
+  m.act=r=>{const b=m.s[r.b],a=Math.max(m.s[r.s0],m.s[r.e0]),l=b+(a-b)*.75;let i=r.b,j=r.b;while(i>r.s0&&m.s[i-1]<l)i--;while(j<r.e0&&m.s[j+1]<l)j++;return [i,j]};
   const hl=sm(i=>(J.he[i][1]-J.to[i][1])*100);m.heel=i=>hl(i)-(m.heel0?.(i)??0);
   // --- reps
   const s=gauss(Array.from({length:N},(_,i)=>m[E.sig](i)),Math.max(.6,fps*.033)),v=(()=>{const g=new Float64Array(N);for(let i=0;i<N;i++){const a=Math.max(0,i-1),b=Math.min(N-1,i+1);g[i]=(s[b]-s[a])/((T[b]-T[a])||dt)}return gauss(g,Math.max(.6,fps*.033))})();
@@ -154,19 +188,21 @@ export function analyze(raw){
   for(const r of reps){r.j={};let lost=0,max=0;
     for(const c of checks){const a=r.s0,b=r.e0,seen=(c.need||[]).every(j=>{const k=[S[j]].concat(E.front?[O[j]]:[]);return k.every(q=>{let t=0,n=0;for(let i=a;i<=b;i++){t+=V[q][i];n++}return t/n>.5})});
       let val=seen?c.value(m,r):null;if(val==null||!isFinite(val)){r.j[c.k]={v:null,st:'na',why:seen?'cut':'hid'};continue}
-      const mg=c.unit==='deg'?(c.k==='depth'&&flat?10:mDeg):c.unit==='cm'?2:2*dt,q=c.unit==='deg'?Math.round(val):c.unit==='cm'?Math.round(val*10)/10:Math.round(val*100)/100,sg=c.low?1:-1,e=1e-6;
-      let t=sg*q<=sg*c.good+e?'ok':sg*q<=sg*c.good+mg+e?'inc':sg*q>sg*c.bad+mg+e?'bad':'off';
+      const mg=c.unit==='x'?.05:c.unit==='deg'?(c.k==='depth'&&flat?10:mDeg):c.unit==='cm'?2:2*dt,q=c.unit==='deg'?Math.round(val):c.unit==='cm'?Math.round(val*10)/10:Math.round(val*100)/100;
+      let t=judge(c,q,mg);
       if(c.shown)t='shown';else{const w=c.half?4:8,cap=c.k==='lower'&&c.bad<0?w/2:w;max+=cap;lost+={ok:0,inc:0,off:w/2,bad:cap}[t]}
-      r.j[c.k]={v:val,st:t}}
+      r.j[c.k]={v:val,st:t,x:c.dir?.(m,r)}}
     r.lost=lost;r.max=max;r.score=max?Math.round(100*(1-lost/max)):null}
   // --- what to fix
   const w={bad:8,off:4},tot=checks.filter(c=>!c.shown).map(c=>{const js=reps.map(r=>r.j[c.k]).filter(j=>j.v!=null),lost=js.reduce((a,j)=>a+(w[j.st]||0)*(c.half?.5:1),0),far=js.length?js.reduce((a,j)=>(c.low?j.v>a.v:j.v<a.v)?j:a):null;return {c,lost,far,bad:js.some(j=>j.st==='bad'),inc:js.filter(j=>j.st==='inc').length,js}}).filter(t=>t.far);
   let order=tot.filter(t=>t.lost>0).sort((a,b)=>b.lost-a.lost);if(order[0]?.c.k==='lower'&&order.some(t=>t.bad&&t.c.k!=='lower'))order=[...order.filter(t=>t.c.k!=='lower'),order.find(t=>t.c.k==='lower')];
-  const fixes=order.map(t=>({k:t.c.k,v:t.far.v,text:t.c.fix(t.far.v)}));const lw=tot.find(t=>t.c.k==='lower');
+  const fixes=order.map(t=>({k:t.c.k,v:t.far.v,text:t.c.fix(t.far.v,t.far.x)}));const lw=tot.find(t=>t.c.k==='lower');
   if(lw&&!fixes.some(f=>f.k==='lower')){const md=median(lw.js.map(j=>j.v));if(md<lw.c.ideal*.87)fixes.push({k:'lower',v:md,soft:true,text:lw.c.fix(md)})}
-  if(!fixes.length||fixes[0].soft){const n=tot.filter(t=>t.inc).sort((a,b)=>b.inc-a.inc)[0];if(n&&!fixes.some(f=>f.k===n.c.k))fixes.unshift({k:n.c.k,v:n.far.v,soft:true,text:n.c.fix(n.far.v)})}
+  if(!fixes.length||fixes[0].soft){const n=tot.filter(t=>t.inc).sort((a,b)=>b.inc-a.inc)[0];if(n&&!fixes.some(f=>f.k===n.c.k))fixes.unshift({k:n.c.k,v:n.far.v,soft:true,text:n.c.fix(n.far.v,n.far.x)})}
+  // from the front the callout goes on the knee that moves more
+  let M=E;if(E.frontal){const w=z=>reps.reduce((a,r)=>a+(r.j['knee'+z].v||0),0);M={...E,main:w('L')>w('R')+.5?'kneeL':'kneeR'}}
   const sc=reps.filter(r=>r.score!=null).map(r=>r.score);
-  return {m,E,ex,o,checks,reps,fixes:fixes.slice(0,3),avg:sc.length?Math.round(mean(sc)):null,tilt:raw.tilt,cal,hidden:[...new Set(checks.flatMap(c=>(c.need||[]).filter(j=>V[S[j]].reduce((a,b)=>a+b,0)/N<.5)))]}
+  return {m,E:M,ex,o,checks,reps,fixes:fixes.slice(0,3),avg:sc.length?Math.round(mean(sc)):null,tilt:raw.tilt,cal,hidden:[...new Set(checks.flatMap(c=>(c.need||[]).filter(j=>V[S[j]].reduce((a,b)=>a+b,0)/N<.5)))]}
 }
 // Every rep: working point b, start/end of movement, pause. Null start/end = cut off by the clip.
 export function findReps(s,v,T,up,minAmp,fps){
