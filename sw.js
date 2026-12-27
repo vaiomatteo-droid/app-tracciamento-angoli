@@ -2,7 +2,7 @@
 // vendor/ non cambia mai: prima la copia salvata. Tutto il resto: prima la rete, così gli aggiornamenti arrivano subito.
 // Se cambi un file in vendor/, aumenta il numero qui sotto.
 const CACHE='ripetizioni-1';
-const BASE=['./','index.html','manifest.webmanifest','icone/192.png',...['main','engine','moves','draw','persp','synth','mathx'].map(n=>`js/${n}.js`),...[500,600,700,800].map(n=>`vendor/saira-${n}.woff2`)];
+const BASE=['./','index.html','manifest.webmanifest','icone/192.png',...['main','engine','moves','draw','persp','synth','mathx','pdf'].map(n=>`js/${n}.js`),...[500,600,700,800].map(n=>`vendor/saira-${n}.woff2`)];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(BASE)))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('ripetizioni-')&&n!==CACHE).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||!u.href.startsWith(self.registration.scope))return;

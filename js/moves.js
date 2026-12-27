@@ -164,7 +164,7 @@ export function analyze(raw){
   let order=tot.filter(t=>t.lost>0).sort((a,b)=>b.lost-a.lost);if(order[0]?.c.k==='lower'&&order.some(t=>t.bad&&t.c.k!=='lower'))order=[...order.filter(t=>t.c.k!=='lower'),order.find(t=>t.c.k==='lower')];
   const fixes=order.map(t=>({k:t.c.k,v:t.far.v,text:t.c.fix(t.far.v)}));const lw=tot.find(t=>t.c.k==='lower');
   if(lw&&!fixes.some(f=>f.k==='lower')){const md=median(lw.js.map(j=>j.v));if(md<lw.c.ideal*.87)fixes.push({k:'lower',v:md,soft:true,text:lw.c.fix(md)})}
-  if(!fixes.length||fixes[0].soft){const n=tot.filter(t=>t.inc).sort((a,b)=>b.inc-a.inc)[0];if(n)fixes.unshift({k:n.c.k,v:n.far.v,soft:true,text:n.c.fix(n.far.v)})}
+  if(!fixes.length||fixes[0].soft){const n=tot.filter(t=>t.inc).sort((a,b)=>b.inc-a.inc)[0];if(n&&!fixes.some(f=>f.k===n.c.k))fixes.unshift({k:n.c.k,v:n.far.v,soft:true,text:n.c.fix(n.far.v)})}
   const sc=reps.filter(r=>r.score!=null).map(r=>r.score);
   return {m,E,ex,o,checks,reps,fixes:fixes.slice(0,3),avg:sc.length?Math.round(mean(sc)):null,tilt:raw.tilt,cal,hidden:[...new Set(checks.flatMap(c=>(c.need||[]).filter(j=>V[S[j]].reduce((a,b)=>a+b,0)/N<.5)))]}
 }
@@ -180,6 +180,10 @@ export function findReps(s,v,T,up,minAmp,fps){
     const cutA=A<=2&&g[A]-RL>.12*range,cutB=B>=N-3&&g[B]-RL>.12*range,tol=.015*range;
     let st=A;for(let i=A;i<p;i++)if(g[i]-g[A]<tol)st=i;while(st>A&&q*v[st]>=TH)st--;
     let en=B;for(let i=B;i>p;i--)if(g[i]-g[B]<tol)en=i;while(en<B&&-q*v[en]>=TH)en++;
+    // stretches of real movement on each side; the biggest one is the phase, close neighbours that add to it belong too
+    const runs=(a,b,d)=>{const o=[];let s0=-1;for(let i=a;i<=b;i++){const on=d*q*v[i]>=TH;if(on&&s0<0)s0=i;if(s0>=0&&(!on||i===b)){o.push([s0,i,Math.abs(g[i]-g[s0])]);s0=-1}}return o},amp=Math.max(g[p]-g[A],g[p]-g[B]),big=R=>R.reduce((m,r,i)=>r[2]>R[m][2]?i:m,0);
+    const D1=runs(A,p,1),D2=runs(p,B,-1);if(D1.length){let i=big(D1);st=D1[i][0];while(i>0&&T[st]-T[D1[i-1][1]]<.35&&D1[i-1][2]>.06*amp)st=D1[--i][0]}
+    if(D2.length){let i=big(D2);en=D2[i][1];while(i<D2.length-1&&T[D2[i+1][0]]-T[en]<.35&&D2[i+1][2]>.06*amp)en=D2[++i][1]}
     let p0=p;for(let i=p;i>=A;i--)if(q*v[i]>=TH){p0=i+1;break}let p1=p;for(let i=p;i<=B;i++)if(-q*v[i]>=TH){p1=i;break}p0=Math.min(p0,p);p1=Math.max(p1,p);
     const r={n:out.length+1,b:p,p0,p1,start:cutA?null:st,end:cutB?null:en,s0:cutA?A:st,e0:cutB?B:en,pause:T[p1]-T[p0]};
     r.first=cutA?null:T[p0]-T[st];r.second=cutB?null:T[en]-T[p1];r.lift=up?r.first:r.second;r.lower=up?r.second:r.first;

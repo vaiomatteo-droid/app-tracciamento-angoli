@@ -1,6 +1,6 @@
 # Ripetizioni
 
-App web che dà un voto a ogni ripetizione di un esercizio partendo da un video. Si sceglie l'esercizio, si inserisce l'altezza e si carica la ripresa: l'app segue 33 punti del corpo, conta le ripetizioni, misura angoli, centimetri e tempi e restituisce il video con scheletro, pannello dei voti, correzioni e audio originale.
+App web che dà un voto a ogni ripetizione di un esercizio partendo da un video. Si sceglie l'esercizio, si inserisce l'altezza e si carica la ripresa: l'app segue 33 punti del corpo, conta le ripetizioni, misura angoli, centimetri e tempi e restituisce il video con scheletro, pannello dei voti, correzioni e audio originale. Dopo l'analisi si può creare anche un **report PDF** in A4, con nome, nota e firma facoltativi.
 
 **Indirizzo:** https://vaiomatteo-droid.github.io/app-tracciamento-angoli/
 
@@ -33,6 +33,7 @@ Squat (corpo libero o bilanciere), stacco, panca piana, military press, trazioni
 | `js/moves.js` | esercizi, limiti, ripetizioni, voti |
 | `js/persp.js` | correzione dell'inclinazione del telefono |
 | `js/draw.js` | grafica sul video |
+| `js/pdf.js` | report PDF |
 | `js/synth.js` | manichino animato e movimenti di prova |
 | `sw.js`, `manifest.webmanifest` | uso senza rete e installazione |
 | `vendor/` | librerie e modelli di altri autori, con le loro licenze |

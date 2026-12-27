@@ -38,7 +38,7 @@ addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e
 const view=n=>{for(const v of ['home','work','res'])$(v).hidden=v!==n;scrollTo(0,0)};
 
 // ---------- analysis ----------
-let job=null,url=null,blob=null,fname='';
+let job=null,url=null,blob=null,fname='',shots=[],doc=null;
 const prog=(p,t,s='')=>{$('pct').textContent=Math.round(p*100)+'%';$('pbar').firstElementChild.style.width=p*100+'%';if(t!=null&&$('stagetxt').textContent!==t)$('stagetxt').textContent=t;$('stagesub').textContent=s},secs=s=>s==null?'':s<8?'quasi finito':s<90?`mancano circa ${Math.round(s/5)*5} secondi`:`mancano circa ${Math.round(s/60)} minuti`;
 const LINES=[[11,12],[12,14],[14,16],[11,13],[13,15],[12,24],[11,23],[23,24],[24,26],[26,28],[28,30],[30,32],[23,25],[25,27],[27,29],[29,31]];
 async function run(file){err();job?.abort();const J=job=new AbortController(),signal=J.signal;view('work');const lc=$('live'),lx=lc.getContext('2d');lx.clearRect(0,0,lc.width,lc.height);prog(0,'Preparo l’analisi');let lock=null;
@@ -47,12 +47,15 @@ async function run(file){err();job?.abort();const J=job=new AbortController(),si
     const rec=await E.track(v,{quality:S.q,signal,onLoad:(p,a,b)=>prog(p*.12,'Scarico il modello',`${it(a/1e6)} di ${it(b/1e6)} MB, solo la prima volta`),onFrame:({i,N,img,pts,left})=>{prog(.12+.6*Math.min(1,i/N),'Seguo 33 punti del corpo',secs(left));if(i%2)return;lx.drawImage(img,0,0,lc.width,lc.height);if(!pts)return;lx.lineWidth=4;lx.lineCap='round';const q=n=>[pts[n*3]*k,pts[n*3+1]*k,pts[n*3+2]];for(const [a,b] of LINES){const A=q(a),B=q(b);lx.globalAlpha=Math.min(A[2],B[2])>.5?1:.25;lx.strokeStyle='#2ee699';lx.beginPath();lx.moveTo(A[0],A[1]);lx.lineTo(B[0],B[1]);lx.stroke()}lx.globalAlpha=1;lx.fillStyle='#fff';for(let n=0;n<33;n++){const a=q(n);if(a[2]>.5){lx.beginPath();lx.arc(a[0],a[1],4,0,7);lx.fill()}}}});
     prog(.73,'Conto e misuro le ripetizioni');await new Promise(r=>setTimeout(r,30));const A=analyze({...rec,ex:S.ex,height:S.height,bar:S.ex==='squat'&&S.bar,fast:S.q==='full'});window.__last={A,rec};
     if(!A.reps.length)throw E.avviso(`Non trovo ripetizioni complete di ${EX[S.ex].name.toLowerCase()}. Controlla di aver scelto l’esercizio giusto e che il movimento si veda per intero.`);
-    const c=document.createElement('canvas');c.width=1080;c.height=1920;const P=new Painter(A,rec);lc.width=360;lc.height=640;let t1=performance.now();
-    blob=await E.render(v,rec,P,{canvas:c,signal,onProgress:p=>{const s=(performance.now()-t1)/1000;prog(.74+.26*p,'Disegno l’analisi sul video',p>.05?secs(s/p*(1-p)):'');lx.drawImage(c,0,0,360,640)}});
-    remember(A);show(A,rec)}
+    const c=document.createElement('canvas');c.width=1080;c.height=1920;const P=new Painter(A,rec);lc.width=360;lc.height=640;let t1=performance.now();const want=pick(A),box=want.length?P.crop(want.map(w=>w.i)):null,onImg=(i,img)=>{for(const w of want)if(w.i===i)w.src=P.photo(i,img,box)};
+    blob=await E.render(v,rec,P,{canvas:c,signal,onImg,onProgress:p=>{const s=(performance.now()-t1)/1000;prog(.74+.26*p,'Disegno l’analisi sul video',p>.05?secs(s/p*(1-p)):'');lx.drawImage(c,0,0,360,640)}});
+    if(!blob&&want.length)await E.stills(v,rec,onImg,signal);shots=want.filter(w=>w.src).map(w=>({...w,w:box.w,h:box.h}));remember(A);show(A,rec)}
   catch(e){if(e?.name!=='AbortError'){console.error(e);view('home');err(e?.name==='Avviso'?e.message:'Qualcosa è andato storto durante l’analisi. Riprova con “Veloce” o con un video più corto.');$('err').scrollIntoView({block:'center'})}else view('home')}
   finally{lock?.release?.();if(job===J)job=null}}
 $('cancel').onclick=()=>{job?.abort();view('home')};$('again').onclick=()=>{$('clip').pause();view('home')};
+// the best and the worst rep on the check that matters most
+function pick(A){const {reps,checks,fixes,E,m}=A,f=fixes[0],q=checks.find(c=>c.k===(f&&!['lower','hold'].includes(f.k)?f.k:E.main)),s=c=>c.low?1:-1,R=reps.filter(r=>r.j[q.k].v!=null).sort((a,b)=>s(q)*(a.j[q.k].v-b.j[q.k].v));if(!R.length)return [];
+  const at=r=>Math.min(m.N-1,Math.max(0,Math.round(q.early?r.b:q.at(r)))),cap=(r,t)=>({i:at(r),title:`Ripetizione ${r.n}${t}`,text:`${q.name} ${q.fmt(r.j[q.k].v)}, ${q.goal}`,color:r.j[q.k].st}),a=R[0],b=R.at(-1);return a===b||q.fmt(a.j[q.k].v)===q.fmt(b.j[q.k].v)?[cap(b,'')]:[cap(a,', la migliore'),cap(b,['off','bad'].includes(b.j[q.k].st)?', da correggere':', la meno buona')]}
 const fill=(e,h,p)=>e.replaceChildren(...h?[h]:[],...p);
 function show(A,rec){const {E,reps,fixes,checks,avg,cal,m}=A;if(url)URL.revokeObjectURL(url);url=blob?URL.createObjectURL(blob):null;$('clip').hidden=!blob;$('noclip').hidden=!!blob;$('save').hidden=!blob;if(blob){$('clip').src=url;$('clip').play?.().catch(()=>{})}const d=new Date(),dd=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;fname=`${E.name.toLowerCase().replace(/\s+/g,'-')}-${dd}.mp4`;$('savemsg').textContent='';
   $('avg').textContent=avg??'–';$('avg').style.color=avg>=90?'var(--ok)':avg>=70?'var(--off)':'var(--bad)';$('rname').textContent=E.name;$('rsub').textContent=`${reps.length} ${reps.length===1?'ripetizione':'ripetizioni'}, voto medio su 100`;
@@ -60,14 +63,21 @@ function show(A,rec){const {E,reps,fixes,checks,avg,cal,m}=A;if(url)URL.revokeOb
   $('more').hidden=fixes.length<2;$('more').replaceChildren(...fixes.slice(1).map(f=>el('li',{},el('h3',{textContent:f.text[0]}),el('p',{className:'mut',textContent:f.text[1]}))));
   const q=checks.find(c=>c.k===(f?.k&&f.k!=='lower'?f.k:E.main)),s=x=>x==null?'tagliata':it(x,2)+' s',C={ok:'var(--ok)',off:'var(--off)',bad:'var(--bad)'},col=x=>x>=90?'var(--ok)':x>=70?'var(--off)':'var(--bad)',th=t=>el('th',{textContent:t,scope:'col'}),td=(t,c,k)=>{const e=el('td',{textContent:t,className:c||''});if(k)e.style.color=k;return e};
   $('tab').replaceChildren(el('table',{},el('thead',{},el('tr',{},...['Rip.','Voto',q.name,'Discesa','Pausa','Risalita'].map(th))),el('tbody',{},...reps.map(r=>{const j=r.j[q.k];return el('tr',{},td(r.n,'v'),td(r.score??'–','v',col(r.score)),td(j.v==null?'n.d.':q.fmt(j.v),'v',C[j.st]),td(s(r.lower)),td(s(r.pause)),td(s(r.lift)))}))));
-  const inc=checks.filter(c=>reps.some(r=>r.j[c.k].st==='inc')),hid=checks.filter(c=>reps.every(r=>r.j[c.k].st==='na'&&r.j[c.k].why==='hid')),n=[];
-  n.push(A.tilt?'Ho trovato gli spigoli verticali della stanza e ho corretto l’inclinazione del telefono.':'Non ho trovato spigoli verticali affidabili: gli angoli sono letti come se il telefono fosse dritto.');
-  if(cal.dist<2.6)n.push(`Il telefono era a circa ${it(cal.dist,1)} metri: è vicino, quindi i numeri sono meno precisi. Spostalo a 3-4 metri.`);n.push(cal.mode==='stand'?`Scala presa da te in piedi, ${it(A.o.height)} cm.`:'Non ti ho visto in piedi per intero: la scala viene dalle proporzioni medie del corpo, circa ±10%.');
-  if(inc.length)n.push(`Incerti, senza punti tolti in almeno una ripetizione: ${inc.map(c=>c.name.toLowerCase()).join(', ')}.`);if(hid.length)n.push(`Non valutati perché una parte del corpo era coperta: ${hid.map(c=>c.name.toLowerCase()).join(', ')}.`);
-  if(reps.some(r=>r.start==null||r.end==null))n.push('Una ripetizione è tagliata all’inizio o alla fine del video: la parte che manca non è valutata.');if(E.note)n.push(E.note);if(rec.cutAt60)n.push('Il video supera i 60 secondi: ho analizzato il primo minuto.');$('notes').replaceChildren(...n.map(t=>el('li',{textContent:t})));view('res')}
-$('save').onclick=async()=>{if(!blob)return;const msg=t=>$('savemsg').textContent=t;const dl=window.claude?.use?await Promise.race([window.claude.use('downloads').catch(()=>null),new Promise(r=>setTimeout(()=>r(null),4000))]):null;
-  if(dl)try{await dl.save({filename:fname,data:blob});msg('Video salvato.')}catch(e){msg('Il salvataggio è stato annullato.')}
-  else if(window.claude)msg('Qui il salvataggio non è disponibile. Apri la pagina nel browser e riprova.');else{const a=el('a',{href:url,download:fname});document.body.append(a);a.click();a.remove();msg('Video salvato nei download.')}};
+  const n=trust(A,rec);$('notes').replaceChildren(...n.map(t=>el('li',{textContent:t})));doc={A,date:d,notes:n,base:fname.replace(/\.mp4$/,'')};$('pdfbox').hidden=true;$('topdf').setAttribute('aria-expanded','false');$('pname').value=$('pnote').value=$('pdfmsg').textContent='';view('res')}
+function trust(A,rec){const {E,reps,checks,cal}=A,inc=checks.filter(c=>reps.some(r=>r.j[c.k].st==='inc')),hid=checks.filter(c=>reps.every(r=>r.j[c.k].st==='na'&&r.j[c.k].why==='hid')),n=[];
+  n.push(A.tilt?'L’inclinazione del telefono è stata corretta usando gli spigoli verticali della stanza.':'Non ci sono spigoli verticali affidabili: gli angoli sono letti come se il telefono fosse dritto.');
+  if(cal.dist<2.6)n.push(`Il telefono era a circa ${it(cal.dist,1)} metri, quindi i numeri sono meno precisi. Meglio 3-4 metri.`);n.push(cal.mode==='stand'?`I centimetri si basano su un’altezza di ${it(A.o.height)} cm: se non è quella giusta, vanno corretti.`:'La persona non si vede in piedi per intero: i centimetri vengono dalle proporzioni medie del corpo, circa ±10%.');
+  if(inc.length)n.push(`Incerti, senza punti tolti, in almeno una ripetizione: ${inc.map(c=>c.name.toLowerCase()).join(', ')}.`);if(hid.length)n.push(`Non valutati perché una parte del corpo era coperta: ${hid.map(c=>c.name.toLowerCase()).join(', ')}.`);
+  if(reps.some(r=>r.start==null||r.end==null))n.push('Una ripetizione è tagliata all’inizio o alla fine del video: la parte che manca non è valutata.');if(E.note)n.push(E.note);if(rec.outline==='limbs')n.push('Il telefono non ha fornito il contorno del corpo: quello nel video è ricostruito dallo scheletro. I numeri non cambiano.');if(rec.cutAt60)n.push('Il video supera i 60 secondi: è stato analizzato il primo minuto.');return n}
+async function give(data,filename,msg,what){const dl=window.claude?.use?await Promise.race([window.claude.use('downloads').catch(()=>null),new Promise(r=>setTimeout(()=>r(null),4000))]):null;
+  if(dl)try{await dl.save({filename,data});msg(`${what} salvato.`)}catch(e){msg('Il salvataggio è stato annullato.')}
+  else if(window.claude)msg('Qui il salvataggio non è disponibile. Apri la pagina nel browser e riprova.');else{const u=URL.createObjectURL(data),a=el('a',{href:u,download:filename});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);msg(`${what} salvato nei download.`)}}
+$('save').onclick=()=>blob&&give(blob,fname,t=>$('savemsg').textContent=t,'Video');
+$('psign').value=load().sign||'';$('psign').oninput=e=>store({sign:e.target.value});
+$('topdf').onclick=()=>{const b=$('pdfbox');b.hidden=!b.hidden;$('topdf').setAttribute('aria-expanded',!b.hidden);if(!b.hidden)b.scrollIntoView({block:'nearest',behavior:still?'auto':'smooth'})};
+$('pdfbox').onsubmit=async e=>{e.preventDefault();if(!doc)return;const b=$('mkpdf'),msg=t=>$('pdfmsg').textContent=t,v=i=>$(i).value.trim();b.disabled=true;msg('Preparo il PDF…');
+  try{const {report}=await import('./pdf.js'),name=v('pname'),data=await report({...doc,photos:shots,name,note:v('pnote'),sign:v('psign')}),slug=name.normalize('NFD').replace(/\p{M}/gu,'').replace(/[^\p{L}\d]+/gu,'-').replace(/^-+|-+$/g,'').toLowerCase();await give(data,`report-${slug?slug+'-':''}${doc.base}.pdf`,msg,'PDF')}
+  catch(e){console.error(e);msg('Non sono riuscito a creare il PDF. Controlla la connessione e riprova.')}finally{b.disabled=false}};
 window.claude?.use?.('downloads')?.catch?.(()=>{});
 
 // ---------- history ----------
