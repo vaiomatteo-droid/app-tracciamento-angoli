@@ -28,6 +28,7 @@ squat:{name:'Squat',sub:'di lato',up:false,stand:true,trail:'hip',sig:'shY',legs
   checks:o=>[
    C('depth','Profondità','deg',0,10,true,{range:[60,0],goal:'obiettivo 0°, coscia parallela',spot:['hip','kn'],need:['hip','kn','an'],value:(m,r)=>Math.max(0,mn(m.elev,...near(m,r.b))),live:(m,i)=>Math.max(0,m.elev(i)),at:r=>r.b,
      miss:v=>Math.round(.245*o.height*Math.sin(v/DEG)),pill:(v,done)=>done?(v<.5?'parallela':`mancano ${Math.round(.245*o.height*Math.sin(v/DEG))} cm`):'dal parallelo',
+     cueE:(v,u)=>u==='inc'?['QUASI AL PARALLELO','Ci sei quasi, ancora un po’']:['SCENDI DI PIÙ',`Mancavano ${Math.round(.245*o.height*Math.sin(v/DEG))} cm al parallelo`],
      cue:(v,u)=>[u==='inc'?'QUASI AL PARALLELO':`SCENDI DI PIÙ, ${Math.round(.245*o.height*Math.sin(v/DEG))} CM`,`Coscia ${it(v)}° sopra il parallelo, obiettivo 0°`],
      fix:v=>['Scendi di più',`Mancano ${Math.round(.245*o.height*Math.sin(v/DEG))} cm per arrivare al parallelo`]}),
    C('lean','Busto','deg',45,55,true,{range:[0,65],goal:'massimo 45°',spot:['sh','hip'],need:['sh','hip'],value:(m,r)=>mx(m.lean,r.s0,r.e0),live:(m,i)=>m.lean(i),at:r=>r.end??r.e0,early:true,
@@ -35,7 +36,7 @@ squat:{name:'Squat',sub:'di lato',up:false,stand:true,trail:'hip',sig:'shY',legs
    straight('Ginocchio','knee',165,155,'in piedi almeno 165°',v=>['ESTENDI LE GINOCCHIA',`In piedi arrivi a ${it(v)}°, servono 165°`],v=>['Estendi del tutto le ginocchia',`In piedi arrivi a ${it(v)}°, servono 165°`],{spot:'kn',need:['hip','kn','an']}),
    ...(o.bar?[C('bar','Bilanciere','cm',8,14,true,{range:[0,18],goal:'entro 8 cm da metà piede',spot:'wr',need:['wr','to'],value:(m,r)=>mx(i=>Math.abs(m.x('wr',i)-m.mid(i))*100,r.s0,r.e0),live:(m,i)=>Math.abs(m.x('wr',i)-m.mid(i))*100,at:r=>r.end??r.e0,early:true,
      cue:v=>['BILANCIERE SU METÀ PIEDE',`Si sposta di ${it(v)} cm, massimo 8`],fix:v=>['Tieni il bilanciere sopra metà piede',`Si sposta di ${it(v)} cm, il massimo è 8`]})]:[]),
-   ...(o.fast?[]:[C('heel','Talloni','cm',1.5,3,true,{shown:true,range:[0,4],goal:'indicativo, non dà voto',spot:'he',need:['he','to'],value:(m,r)=>Math.max(0,mx(m.heel,r.s0,r.e0)),live:(m,i)=>Math.max(0,m.heel(i)),at:r=>r.end??r.e0})]),
+   ...(o.fast?[]:[C('heel','Talloni','cm',1.5,3,true,{shown:true,word:true,fmt:v=>v<=1.5?'a terra':v>3.5?'si alzano':'incerto',range:[0,4],goal:'non dà voto',spot:'he',need:['he','to'],value:(m,r)=>Math.max(0,mx(m.heel,r.s0,r.e0)),live:(m,i)=>Math.max(0,m.heel(i)),at:r=>r.end??r.e0})]),
    lower(1,.6,1.5)],
   note:'Di lato il ginocchio che cede verso l’interno non si vede: per controllarlo registra la serie anche di fronte.'},
 // Seen from the front. Knee limits follow the step-down test: inside the second toe is one fault, inside the inner edge of the foot (about 4 cm) is two.
@@ -46,7 +47,7 @@ squatF:{name:'Squat di fronte',short:'Squat',sub:'di fronte',up:false,stand:true
      cue:v=>[`GINOCCHIO ${nm.toUpperCase()} IN FUORI`,`Rientra di ${it(v,1)} cm rispetto al piede`],fix:v=>[`Spingi in fuori il ginocchio ${nm}`,`Rientra di ${it(v,1)} cm rispetto alla linea del piede`]})),
    C('shift','Bacino','cm',3,6,true,{range:[0,10],goal:'si sposta al massimo 3 cm',spot:'hipM',need:['hip','an'],value:(m,r)=>top(i=>Math.abs(m.shift(i)-m.shift(S0(r))),m.act(r)),live:(m,i,r)=>Math.abs(m.shift(i)-m.shift(S0(r))),at:r=>r.b,early:true,peak:(m,r)=>argtop(i=>Math.abs(m.shift(i)-m.shift(S0(r))),m.act(r)),dir:(m,r)=>{const i=argtop(k=>Math.abs(m.shift(k)-m.shift(S0(r))),m.act(r));return m.shift(i)>m.shift(S0(r))?'destra':'sinistra'},
      cue:(v,u,d)=>['BACINO AL CENTRO',`Si sposta di ${it(v,1)} cm verso ${d}, massimo 3`],fix:(v,d)=>['Tieni il bacino al centro',`Si sposta di ${it(v,1)} cm verso ${d}, il massimo è 3`]}),
-   C('side','Busto','deg',5,10,true,{range:[0,16],goal:'inclinato di lato al massimo 5°',spot:'shM',need:['sh','hip'],value:(m,r)=>top(i=>Math.abs(m.side(i)),m.act(r)),live:(m,i)=>Math.abs(m.side(i)),at:r=>r.b,early:true,dir:(m,r)=>m.side(argtop(k=>Math.abs(m.side(k)),m.act(r)))>0?'destra':'sinistra',
+   C('side','Busto','deg',5,10,true,{range:[0,16],goal:'inclinato di lato al massimo 5°',spot:'shM',need:['sh','hip'],value:(m,r)=>top(i=>Math.abs(m.side(i)),m.act(r)),live:(m,i)=>Math.abs(m.side(i)),at:r=>r.b,early:true,peak:(m,r)=>argtop(k=>Math.abs(m.side(k)),m.act(r)),dir:(m,r)=>m.side(argtop(k=>Math.abs(m.side(k)),m.act(r)))>0?'destra':'sinistra',
      cue:(v,u,d)=>['BUSTO DRITTO',`Pende di ${it(v)}° verso ${d}, massimo 5°`],fix:(v,d)=>['Tieni il busto dritto',`Pende di ${it(v)}° verso ${d}, il massimo è 5°`]}),
    C('ratio','Ginocchia/piedi','x',1,.8,false,{shown:true,range:[.5,1.6],goal:'indicativo: sotto 1 cedono',spot:null,need:['kn','an'],value:(m,r)=>mn(m.ratio,...near(m,r.b)),live:(m,i)=>m.ratio(i),at:r=>r.b}),
    C('depth','Profondità','deg',0,10,true,{shown:true,range:[60,0],goal:'indicativa, si misura di lato',spot:null,need:['hip','kn','an'],value:(m,r)=>Math.max(0,mn(m.elevF,...near(m,r.b))),live:(m,i)=>Math.max(0,m.elevF(i)),at:r=>r.b}),
@@ -114,7 +115,8 @@ row:{name:'Rematore',sub:'di lato',up:true,stand:true,trail:'wr',sig:'wrY',main:
    hold(.4,.2),lower(1.5,1,2)]}
 };
 function m_end(r){return r.end??r.e0}
-export const JOINTS={sh:'spalla',el:'gomito',wr:'polso',hip:'anca',kn:'ginocchio',an:'caviglia',to:'piede',he:'tallone',ear:'testa'};
+// The frame that shows a check best: the turning point, or the worst instant for faults that can happen all along the rep.
+export function moment(c,m,r){let i=c.at(r);if(c.peak)i=c.peak(m,r);else if(c.early){let w=-Infinity;i=r.b;for(let k=r.s0;k<=r.e0;k++){const v=c.live(m,k,r),x=v==null?NaN:c.low?v:-v;if(x>w+1e-9){w=x;i=k}}}return clamp(Math.round(isFinite(i)?i:r.b),0,m.N-1)}
 
 // ---- from pixels to centimetres ----
 export function analyze(raw){
@@ -202,7 +204,9 @@ export function analyze(raw){
   // from the front the callout goes on the knee that moves more
   let M=E;if(E.frontal){const w=z=>reps.reduce((a,r)=>a+(r.j['knee'+z].v||0),0);M={...E,main:w('L')>w('R')+.5?'kneeL':'kneeR'}}
   const sc=reps.filter(r=>r.score!=null).map(r=>r.score);
-  return {m,E:M,ex,o,checks,reps,fixes:fixes.slice(0,3),avg:sc.length?Math.round(mean(sc)):null,tilt:raw.tilt,cal,hidden:[...new Set(checks.flatMap(c=>(c.need||[]).filter(j=>V[S[j]].reduce((a,b)=>a+b,0)/N<.5)))]}
+  // key = the one check the short version talks about; pic = the one worth a photo (a time can't be photographed)
+  const f0=fixes[0],key=f0&&!(f0.soft&&f0.k==='lower')?f0.k:M.main,pic=['lower','hold'].includes(key)?M.main:key,load=['deadlift','bench','press','curl','row'].includes(ex)||o.bar;
+  return {m,E:M,ex,key,pic,load,o,checks,reps,fixes:fixes.slice(0,3),avg:sc.length?Math.round(mean(sc)):null,tilt:raw.tilt,cal,hidden:[...new Set(checks.flatMap(c=>(c.need||[]).filter(j=>V[S[j]].reduce((a,b)=>a+b,0)/N<.5)))]}
 }
 // Every rep: working point b, start/end of movement, pause. Null start/end = cut off by the clip.
 export function findReps(s,v,T,up,minAmp,fps){

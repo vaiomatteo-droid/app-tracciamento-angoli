@@ -4,7 +4,16 @@ App web che dà un voto a ogni ripetizione di un esercizio partendo da un video.
 
 **Indirizzo:** https://vaiomatteo-droid.github.io/app-tracciamento-angoli/
 
+L'analisi usa sempre il modello di tracciamento più preciso. Se il telefono non riesce a caricarlo, passa da sola a quello leggero.
+
 Tutto gira nel browser: il video non viene caricato da nessuna parte. La prima analisi scarica circa 45 MB, poi l'app funziona anche senza rete e si può installare dalla schermata del telefono.
+
+## Due versioni
+
+- **Essenziale** (scelta di partenza), per chi si allena: un consiglio alla volta, un solo controllo in grande, report di una pagina. Se una nota è molto lunga, il report passa a due.
+- **Completa**, per chi allena: tutti i controlli, tempi, grafico del movimento, report con tabelle.
+
+Voti e misure sono gli stessi. Dopo un'analisi si può creare anche l'altra versione senza rifare il tracciamento. La velocità in m/s compare solo negli esercizi con carico.
 
 ## Esercizi
 
@@ -17,7 +26,7 @@ Squat (di lato o di fronte), stacco, panca piana, military press, trazioni, pieg
 - Ogni controllo ha un limite "buono" e uno "grave". Lieve = 4 punti persi, grave = 8. La velocità di discesa vale la metà.
 - Margine di errore: 5 gradi, 2 cm, 2 fotogrammi. Chi supera il limite di meno di così risulta "incerto" e non perde punti.
 - Voto = 100 × (1 − punti persi / punti che si potevano perdere): 100 è tutto in regola, 0 è tutto sbagliato.
-- I controlli sotto i 3 cm (talloni, spalla, bacino) sono mostrati ma non danno voto.
+- I controlli sotto i 3 cm (talloni, spalla nel curl, bacino nella panca) sono mostrati ma non danno voto. I talloni sono indicati a parole: a terra fino a 1,5 cm, si alzano oltre 3,5 cm, in mezzo incerto.
 
 ## Limiti
 

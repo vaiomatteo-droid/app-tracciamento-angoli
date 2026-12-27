@@ -8,7 +8,7 @@ export const avviso=t=>Object.assign(new Error(t),{name:'Avviso'});
 const stop=s=>{if(s?.aborted)throw new DOMException('stop','AbortError')},tick=()=>new Promise(r=>setTimeout(r)),even=x=>Math.round(x/2)*2;
 const cv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 async function bytes(name,add,signal){const r=await fetch(DIR+name,{signal}).catch(e=>{throw e.name==='AbortError'?e:avviso('Per la prima analisi serve la rete: devo scaricare il modello di tracciamento.')});if(!r.ok)throw avviso('Non riesco a scaricare il modello di tracciamento. Controlla la connessione e riprova.');if(!r.body){const b=new Uint8Array(await r.arrayBuffer());add(b.length);return b}
-  const rd=r.body.getReader(),p=[];let n=0;for(;;){const {done,value}=await rd.read();if(done)break;p.push(value);n+=value.length;add(value.length)}const o=new Uint8Array(n);let k=0;for(const v of p){o.set(v,k);k+=v.length}return o}
+  const rd=r.body.getReader(),p=[];let n=0;for(;;){const {done,value}=await rd.read().catch(e=>{throw e.name==='AbortError'?e:avviso('Il download del modello si è interrotto. Controlla la connessione e riprova.')});if(done)break;p.push(value);n+=value.length;add(value.length)}const o=new Uint8Array(n);let k=0;for(const v of p){o.set(v,k);k+=v.length}return o}
 // The tracker wants detector + landmark model in one uncompressed zip, each part aligned.
 function bundle(files){const enc=new TextEncoder(),tab=new Uint32Array(256).map((_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0}),crc=b=>{let c=~0;for(let i=0;i<b.length;i++)c=tab[(c^b[i])&255]^(c>>>8);return ~c>>>0},parts=[],dir=[];let at=0;
   const push=b=>{parts.push(b);at+=b.length};
@@ -40,13 +40,15 @@ export async function open(file){
   let input=null,vt=null,at=null,dur=0,fps=30,w,h,dec=false;
   try{input=new MB.Input({formats:MB.ALL_FORMATS,source:new MB.BlobSource(file)});vt=new URLSearchParams(location.search).get('seek')?null:await input.getPrimaryVideoTrack();at=await input.getPrimaryAudioTrack();if(vt){dur=await vt.computeDuration();fps=(await vt.computePacketStats(120)).averagePacketRate||30;w=await vt.getDisplayWidth();h=await vt.getDisplayHeight();dec=typeof VideoDecoder!=='undefined'&&await vt.canDecode()}}catch(e){console.warn('lettura diretta non riuscita',e)}
   let el=null;if(!dec){el=document.createElement('video');el.muted=true;el.playsInline=true;el.preload='auto';el.src=URL.createObjectURL(file);await new Promise((ok,no)=>{el.onloadeddata=ok;el.onerror=()=>no(avviso('Il telefono non riesce ad aprire questo video. Prova a registrarlo in formato “più compatibile” (H.264).'));setTimeout(()=>no(avviso('Il video non si apre. Prova con un altro file.')),20000)});w=el.videoWidth;h=el.videoHeight;dur=el.duration;fps=Math.min(fps,30)}
-  if(!w||!dur)throw avviso('In questo file non trovo un video.');const k=Math.min(1,1920/Math.max(w,h));return {file,input,vt,at,dur,fps,W:even(w*k),H:even(h*k),el}}
+  if(!w||!dur||!isFinite(dur))throw avviso('In questo file non trovo un video.');const k=Math.min(1,1920/Math.max(w,h));return {file,input,vt,at,dur,fps,W:even(w*k),H:even(h*k),el}}
+// frees the file once another video takes its place
+export function close(v){try{v.input?.dispose?.()}catch{}if(v.el){URL.revokeObjectURL(v.el.src);v.el.removeAttribute('src')}}
 async function* frames(v,stride,limit,signal){
   if(!v.el){const sink=new MB.CanvasSink(v.vt,{width:v.W,height:v.H,fit:'fill',poolSize:3});let n=0;for await(const f of sink.canvases()){stop(signal);if(f.timestamp>limit)break;if(f.timestamp>=-1e-3&&n++%stride===0)yield {img:f.canvas,t:Math.max(0,f.timestamp)}}return}
   const c=cv(v.W,v.H),x=c.getContext('2d'),st=stride/v.fps;for(let t=0;t<Math.min(limit,v.dur-.01);t+=st){stop(signal);await new Promise(r=>{const d=()=>{v.el.onseeked=null;r()};v.el.onseeked=d;v.el.currentTime=t+st*.3;setTimeout(d,3000)});x.drawImage(v.el,0,0,v.W,v.H);yield {img:c,t}}}
 
 export async function track(v,{quality,onLoad,onFrame,signal}){
-  const L=await model(quality,onLoad,signal);stop(signal);const limit=60.5,dur=Math.min(v.dur,60);let stride=Math.max(1,Math.round(v.fps/(quality==='heavy'?60:30)));while(dur*v.fps/stride>1500)stride++;
+  let L;try{L=await model(quality,onLoad,signal)}catch(e){if(quality!=='heavy'||['AbortError','Avviso'].includes(e?.name))throw e;console.warn('modello preciso non disponibile',e);quality='full';L=await model(quality,onLoad,signal)}stop(signal);const limit=60.5,dur=Math.min(v.dur,60);let stride=Math.max(1,Math.round(v.fps/(quality==='heavy'?60:30)));while(dur*v.fps/stride>1500)stride++;
   const N=Math.ceil(dur*v.fps/stride),long=Math.max(v.W,v.H),k=640/long,dw=Math.round(v.W*k),dh=Math.round(v.H*k),D=cv(dw,dh),dx=D.getContext('2d',{willReadFrequently:false}),mw=dw>>1,mh=dh>>1,gk=720/long,G=cv(Math.round(v.W*gk),Math.round(v.H*gk)),gx=G.getContext('2d',{willReadFrequently:true});
   let size=0;const T=[],P=[],masks=[],tl=[],every=Math.max(1,Math.floor(N/14));let i=0,lost=0,last=null,ms=-1,kind=null,miss=0;const force=new URLSearchParams(location.search).get('sagoma'),read=L.gl&&outlineReader(L.gl,mw,mh),peak=a=>{let m=0;for(let n=0;n<a.length;n+=7)if(a[n]>m)m=a[n];return m};
   const dec=s=>{const a=s.getAsFloat32Array(),sw=s.width,sh=s.height,o=new Uint8Array(mw*mh),fx=sw/mw,fy=sh/mh;for(let y=0;y<mh;y++){const yy=Math.min(sh-1,(y+.5)*fy|0)*sw;for(let x=0;x<mw;x++)o[y*mw+x]=a[yy+Math.min(sw-1,(x+.5)*fx|0)]*255}return o};
@@ -57,14 +59,14 @@ export async function track(v,{quality,onLoad,onFrame,signal}){
     if(i%every===Math.floor(every/2)&&mk){gx.drawImage(f.img,0,0,G.width,G.height);const d=gx.getImageData(0,0,G.width,G.height).data,g=new Uint8Array(G.width*G.height);for(let q=0,z=0;q<g.length;q++,z+=4)g[q]=(d[z]*77+d[z+1]*150+d[z+2]*29)>>8;tl.push({t:f.t,v:verticals(g,G.width,G.height,mk,mw,mh)})}
     i++;const el=(performance.now()-t0)/1000;onFrame?.({i,N,img:f.img,pts:pt,left:i>8?el/i*Math.max(0,N-i):null});await tick()}}finally{L.close()}
   if(i<12)throw avviso('Il video è troppo corto: servono almeno un paio di secondi.');if(lost>i*.5)throw avviso('Non trovo una persona intera nel video. Inquadrati dalla testa ai piedi, con buona luce.');
-  const first=P.find(p=>p),pts=new Float32Array(i*99);let pv=first;P.forEach((p,n)=>{pts.set(p||pv,n*99);if(p)pv=p});return {W:v.W,H:v.H,T,pts,masks,mw,mh,stride,limit,tilt:tiltTrack(tl,T),lost,outline:kind,cutAt60:v.dur>60.5}}
+  const first=P.find(p=>p),pts=new Float32Array(i*99);let pv=first;P.forEach((p,n)=>{pts.set(p||pv,n*99);if(p)pv=p});return {W:v.W,H:v.H,T,pts,masks,mw,mh,stride,limit,tilt:tiltTrack(tl,T),lost,outline:kind,quality,cutAt60:v.dur>60.5}}
 
 // Goes back over the clip only to hand out single frames, when no video can be made.
 export async function stills(v,rec,onImg,signal){let i=0;for await(const f of frames(v,rec.stride,rec.limit,signal))onImg(i++,f.img)}
-export async function render(v,rec,painter,{onProgress,signal,canvas,onImg}){
+export async function render(v,rec,painter,{onProgress,signal,canvas,onImg,mute}){
   if(typeof VideoEncoder==='undefined')return null;const W=canvas.width,H=canvas.height,opt={width:W,height:H,bitrate:1e7},codec=await MB.getFirstEncodableVideoCodec(['avc','hevc','vp9','av1'],opt);if(!codec)return null;
   const out=new MB.Output({format:new MB.Mp4OutputFormat({fastStart:'in-memory'}),target:new MB.BufferTarget()}),src=new MB.CanvasSource(canvas,{codec,bitrate:1e7,keyFrameInterval:2}),x=canvas.getContext('2d'),N=rec.T.length;out.addVideoTrack(src);
-  let as=null,ac=null;if(v.at)try{ac=v.at.codec??await v.at.getCodec?.();if(['aac','mp3','opus'].includes(ac)){as=new MB.EncodedAudioPacketSource(ac);out.addAudioTrack(as)}}catch(e){as=null}
+  let as=null,ac=null;if(v.at&&!mute)try{ac=v.at.codec??await v.at.getCodec?.();if(['aac','mp3','opus'].includes(ac)){as=new MB.EncodedAudioPacketSource(ac);out.addAudioTrack(as)}}catch(e){as=null}
   await out.start();try{const audio=as?(async()=>{const s=new MB.EncodedPacketSink(v.at),meta={decoderConfig:await v.at.getDecoderConfig()};let n=0;for await(const p of s.packets()){stop(signal);if(p.timestamp<0)continue;if(p.timestamp>rec.T[N-1])break;await as.add(p,n++?undefined:meta)}as.close()})():Promise.resolve();audio.catch(()=>{});
     let i=0,img=null;const keep=cv(v.W,v.H),kx=keep.getContext('2d'),dt=(rec.T[N-1]-rec.T[0])/(N-1),END=5,E=Math.round(END*30),tot=N+E;
     for await(const f of frames(v,rec.stride,rec.limit,signal)){if(i>=N)break;painter.frame(x,i,f.img);onImg?.(i,f.img);if(i===N-1)kx.drawImage(f.img,0,0);await src.add(rec.T[i],(i<N-1?rec.T[i+1]-rec.T[i]:dt));i++;onProgress(i/tot);if(i%4===0)await tick()}
