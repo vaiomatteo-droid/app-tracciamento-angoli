@@ -1,0 +1,10 @@
+import {landmarks,TIMES,amount,POSE} from '../js/synth.js'; import {analyze,EX} from '../js/moves.js';
+let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647},gn=()=>Math.sqrt(-2*Math.log(rnd()))*Math.cos(6.283*rnd());
+export const clip=(ex,k={},times=TIMES[ex],reps=4,noise=1.2,fps=30)=>{const cyc=times.reduce((a,b)=>a+b),N=Math.round((cyc*reps+.8)*fps),T=[],pts=new Float32Array(N*99),wide=ex==='pushup'||ex==='bench';
+ for(let i=0;i<N;i++){T.push(i/fps);const t=i/fps-.6,p=t<0?0:amount(t,times);const L=landmarks(ex,p,typeof k==='function'?k(Math.floor(Math.max(t,0)/cyc)):k,{h:ex==='pullup'?1.4:.9,dist:3.6,cx:wide?960:540,cy:wide?540:960,x0:ex==='pushup'?-.6:0});for(let j=0;j<33;j++){pts[i*99+j*3]=L.pts[j*3]+gn()*noise;pts[i*99+j*3+1]=L.pts[j*3+1]+gn()*noise;pts[i*99+j*3+2]=L.pts[j*3+2]}}
+ return {T,W:wide?1920:1080,H:wide?1080:1920,pts,ex,height:186,tilt:null}};
+const show=(ex,k,t,tag='')=>{const A=analyze(clip(ex,k,t));console.log(`\n${EX[ex].name} ${tag} -> ${A.reps.length} rip., media ${A.avg}, scala ${A.cal.mode}, dist ${A.cal.dist.toFixed(2)}`);for(const r of A.reps.slice(0,2))console.log('  ',r.score,'su',r.lift?.toFixed(2),'pausa',r.pause.toFixed(2),'giù',r.lower?.toFixed(2),Object.entries(r.j).map(([a,j])=>`${a}:${j.v?.toFixed(1)}/${j.st}`).join(' '));console.log('   ',A.fixes.map(f=>f.text.join(': ')).join(' || '));return A};
+if(process.argv[1].endsWith('simulazioni.mjs')){for(const ex of Object.keys(EX))show(ex);
+console.log('\n===== con difetti voluti');
+show('squat',{depth:22,lean:60},[.7,.05,.8,.4],'(alto 22°, busto 60°, giù 0.7)');show('deadlift',{drop:16,drift:.12,end:-18},undefined,'(schiena giù 16°, barra +12cm, indietro 18°)');show('press',{reach:.93,off:.14,back:18},undefined,'(gomito piegato, avanti 14cm, indietro 18°)');
+show('curl',{drift:35,swing:14,top:80},[.8,.05,.7,.3],'(gomito 35°, busto 14°, chiude 80°)');show('row',{rise:24,low:.14},[.8,.05,.8,.3],'(busto 24°, 14 cm sotto)');show('pushup',{down:.36,sag:.12},undefined,'(poco profondo, bacino 12cm)');show('bench',{down:.36},undefined,'(poco profonda)');show('pullup',i=>({up:.22+i*.05}),undefined,'(ogni rip. 5 cm più bassa)')}

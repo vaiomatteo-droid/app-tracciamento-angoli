@@ -1,0 +1,4 @@
+Componenti di altri autori usati dall'app Ripetizioni
+- @mediapipe/tasks-vision 1.5.0 e modelli BlazePose (Google), licenza Apache 2.0. Modifiche: invio delle statistiche d'uso disattivato; ai modelli sono stati aggiunti i metadati di ingresso.
+- mediabunny 1.60.0, licenza MPL 2.0, non modificato: https://www.npmjs.com/package/mediabunny
+- Saira Condensed (Omnibus-Type), licenza SIL Open Font License 1.1
